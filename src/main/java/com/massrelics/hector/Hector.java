@@ -23,6 +23,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Explosion;
@@ -60,7 +61,7 @@ public class Hector extends Mob {
         Relics.Relic relic = Relics.get(relicId);
         List<Identifier> owned = player.getData(MassRelics.OWNED);
         if (relic == null || owned.contains(relicId) || !isAlive() || !player.isAlive() || player.level() != level() || distanceToSqr(player) > 64) return;
-        if (!player.hasInfiniteMaterials() && !pay(player.getInventory(), Relics.PRICE)) {
+        if (!player.hasInfiniteMaterials() && !pay(player.getInventory(), Items.GOLD_INGOT, Relics.PRICE)) {
             say(SoundEvents.VILLAGER_NO, 0.6f);
             return;
         }
@@ -74,17 +75,20 @@ public class Hector extends Mob {
         Packets.openCatalog(player, this); // refreshes the open catalog
     }
 
-    public static int gold(Inventory inv) {
+    public static int gold(Inventory inv) { return count(inv, Items.GOLD_INGOT); }
+
+    public static int count(Inventory inv, Item money) {
         int n = 0;
-        for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).getItem() == Items.GOLD_INGOT) n += inv.getItem(i).getCount();
+        for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).getItem() == money) n += inv.getItem(i).getCount();
         return n;
     }
 
-    private static boolean pay(Inventory inv, int price) {
-        if (gold(inv) < price) return false;
+    /** Takes the price out of the inventory, or takes nothing and says no. */
+    public static boolean pay(Inventory inv, Item money, int price) {
+        if (count(inv, money) < price) return false;
         for (int i = 0; i < inv.getContainerSize() && price > 0; i++) {
             ItemStack s = inv.getItem(i);
-            if (s.getItem() != Items.GOLD_INGOT) continue;
+            if (s.getItem() != money) continue;
             int take = Math.min(price, s.getCount());
             inv.removeItem(i, take);
             price -= take;

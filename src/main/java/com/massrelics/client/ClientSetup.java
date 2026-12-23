@@ -19,6 +19,11 @@ public class ClientSetup {
             if (gui.screen() instanceof CatalogScreen open && open.hector == p.hector()) open.refresh(p.owned());
             else gui.setScreen(new CatalogScreen(p.hector(), p.owned()));
         }));
+        bus.addListener((RegisterClientPayloadHandlersEvent e) -> e.register(Packets.OpenRumors.TYPE, (p, ctx) -> {
+            var gui = Minecraft.getInstance().gui;
+            if (gui.screen() instanceof RumorScreen open && open.villager == p.villager()) open.refresh(p);
+            else gui.setScreen(new RumorScreen(p));
+        }));
         if (Boolean.getBoolean("massrelics.selfcheck")) SelfCheckHook.start();
     }
 

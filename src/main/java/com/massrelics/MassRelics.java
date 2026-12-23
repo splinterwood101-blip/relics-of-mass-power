@@ -3,10 +3,16 @@ package com.massrelics;
 import com.massrelics.hector.Hector;
 import com.massrelics.hector.NightVisits;
 import com.massrelics.net.Packets;
-import com.massrelics.relic.PracticeRelicItem;
+import com.massrelics.relic.RelicItem;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicKeeping;
 import com.massrelics.relic.Relics;
+import com.massrelics.tongue.Digs;
+import com.massrelics.tongue.LooseTongueItem;
+import com.massrelics.tongue.RumorBook;
+import com.massrelics.tongue.RumorShop;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.serialization.Codec;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
@@ -57,12 +63,18 @@ public class MassRelics {
     public static final DeferredHolder<EntityType<?>, EntityType<Hector>> HECTOR = ENTITIES.registerEntityType("hector", Hector::new, MobCategory.MISC,
             b -> b.sized(0.75f, 2.8f).eyeHeight(2.15f).fireImmune().noSave().noLootTable().clientTrackingRange(10));
 
-    /** Stand-in for testing Hector's shop, levels and evolutions. It goes away once the first real relic is in. */
-    public static final DeferredItem<PracticeRelicItem> PRACTICE_RELIC = ITEMS.registerItem("practice_relic", PracticeRelicItem::new);
+    /** Which dig a rumor map belongs to, so the map can be used up when the dig is done. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Long>> DIG_ID =
+            COMPONENTS.registerComponentType("dig", b -> b.persistent(Codec.LONG));
+    /** The Loose Tongue: today's rumors, how many deals were made, and the digs still open. */
+    public static final Supplier<AttachmentType<RumorBook>> RUMORS = ATTACHMENTS.register("rumors",
+            () -> AttachmentType.builder(() -> RumorBook.EMPTY).serialize(RumorBook.CODEC).copyOnDeath().build());
+
+    public static final DeferredItem<LooseTongueItem> LOOSE_TONGUE = ITEMS.registerItem("loose_tongue", LooseTongueItem::new);
 
     static final Supplier<CreativeModeTab> TAB = TABS.register("relics", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.massrelics"))
-            .icon(() -> PRACTICE_RELIC.get().getDefaultInstance())
+            .icon(() -> LOOSE_TONGUE.get().getDefaultInstance())
             .displayItems((p, out) -> Relics.ALL.forEach(r -> out.accept(r.item().get()))).build());
 
     public MassRelics(IEventBus bus) {
@@ -76,16 +88,36 @@ public class MassRelics {
         NeoForge.EVENT_BUS.addListener(NightVisits::tick);
         NeoForge.EVENT_BUS.addListener(RelicKeeping::drops);
         NeoForge.EVENT_BUS.addListener(RelicKeeping::respawn);
+        NeoForge.EVENT_BUS.addListener(RumorShop::rightClick);
+        NeoForge.EVENT_BUS.addListener(Digs::tick);
         NeoForge.EVENT_BUS.addListener(MassRelics::commands);
     }
 
-    /** /massrelics forget: Hector forgets what you've bought, so you can test buying again (needs cheats) */
+    /**
+     * For testing, needs cheats. /massrelics forget: Hector forgets what you've bought. /massrelics xp 100: gives the relic
+     * in your hand XP. /massrelics newday: new rumors and deals.
+     */
     private static void commands(RegisterCommandsEvent e) {
         e.getDispatcher().register(Commands.literal(ID).requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("forget").executes(c -> {
                     c.getSource().getPlayerOrException().setData(OWNED, List.of());
                     c.getSource().sendSuccess(() -> Component.translatable("commands.massrelics.forget"), false);
                     return 1;
-                })));
+                }))
+                .then(Commands.literal("newday").executes(c -> {
+                    var p = c.getSource().getPlayerOrException();
+                    p.setData(RUMORS, p.getData(RUMORS).newDay(-1));
+                    c.getSource().sendSuccess(() -> Component.translatable("commands.massrelics.newday"), false);
+                    return 1;
+                }))
+                .then(Commands.literal("xp").then(Commands.argument("amount", IntegerArgumentType.integer(1)).executes(c -> {
+                    var p = c.getSource().getPlayerOrException();
+                    if (!(p.getMainHandItem().getItem() instanceof RelicItem)) {
+                        c.getSource().sendFailure(Component.translatable("commands.massrelics.no_relic"));
+                        return 0;
+                    }
+                    RelicItem.gainXp(p, p.getMainHandItem(), IntegerArgumentType.getInteger(c, "amount"));
+                    return 1;
+                }))));
     }
 }

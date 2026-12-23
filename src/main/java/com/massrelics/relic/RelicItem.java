@@ -45,7 +45,11 @@ public class RelicItem extends Item {
         out.accept(Component.translatable("relic.massrelics.evolution", d.evolution(), RelicData.MAX_EVOLUTION).withStyle(ChatFormatting.GOLD));
         out.accept((d.maxed() ? Component.translatable("relic.massrelics.maxed")
                 : Component.translatable("relic.massrelics.level", d.level(), d.xp(), d.needed())).withStyle(ChatFormatting.YELLOW));
+        stats(d, out);
     }
+
+    /** The relic's own stats and the powers it has evolved, for its tooltip. */
+    protected void stats(RelicData d, Consumer<Component> out) {}
 
     @Override public boolean isFoil(ItemStack stack) { return data(stack).maxed() || super.isFoil(stack); }
 

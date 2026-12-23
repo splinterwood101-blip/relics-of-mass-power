@@ -68,3 +68,30 @@ final class {NAME} {{
 open(f'src/main/java/com/massrelics/client/{NAME}.java', 'w').write(out)
 open('src/main/resources/assets/massrelics/textures/entity/hector.png', 'wb').write(base64.b64decode(m['textures'][0]['source'].split(',')[1]))
 print(len(m['elements']), 'cubes,', len(order), 'bones:', ', '.join(map(name, order)))
+
+# ---------- relic items: java block models, made into item models that sit in the hand like vanilla items ----------
+FLAT = {  # vanilla's own item/generated poses
+    'ground': {'rotation': [0, 0, 0], 'translation': [0, 2, 0], 'scale': [0.5, 0.5, 0.5]},
+    'head': {'rotation': [0, 180, 0], 'translation': [0, 13, 7], 'scale': [1, 1, 1]},
+    'thirdperson_righthand': {'rotation': [0, 0, 0], 'translation': [0, 3, 1], 'scale': [0.55, 0.55, 0.55]},
+    'firstperson_righthand': {'rotation': [0, -90, 25], 'translation': [1.13, 3.2, 1.13], 'scale': [0.68, 0.68, 0.68]},
+    'fixed': {'rotation': [0, 180, 0], 'scale': [1, 1, 1]}}
+def item(src, out, turn_round=False):
+    m = json.load(open(f'blockbench/{src}.bbmodel'))
+    w, h = m['resolution']['width'], m['resolution']['height']
+    els = []
+    for e in m['elements']:
+        faces = {k: {'uv': [d['uv'][0] * 16 / w, d['uv'][1] * 16 / h, d['uv'][2] * 16 / w, d['uv'][3] * 16 / h], 'texture': '#0'} for k, d in e['faces'].items()}
+        a, b = e['from'], e['to']
+        if turn_round:  # the picture was painted on the north side; item slots show the south side
+            a, b = [16 - b[0], a[1], 16 - b[2]], [16 - a[0], b[1], 16 - a[2]]
+            faces = {{'north': 'south', 'south': 'north', 'east': 'west', 'west': 'east'}.get(k, k): d for k, d in faces.items()}
+            for k in ('up', 'down'):
+                if k in faces: faces[k]['rotation'] = 180
+        els.append({'from': a, 'to': b, 'faces': faces})
+    R = 'src/main/resources/assets/massrelics'
+    json.dump({'textures': {'0': f'massrelics:item/{out}', 'particle': f'massrelics:item/{out}'}, 'gui_light': 'front', 'display': FLAT, 'elements': els},
+              open(f'{R}/models/item/{out}.json', 'w'), indent=1)
+    json.dump({'model': {'type': 'minecraft:model', 'model': f'massrelics:item/{out}'}}, open(f'{R}/items/{out}.json', 'w'), indent=1)
+    open(f'{R}/textures/item/{out}.png', 'wb').write(base64.b64decode(m['textures'][0]['source'].split(',')[1]))
+item('loose_tongue', 'loose_tongue', turn_round=True)
