@@ -68,7 +68,7 @@ public class Hector extends Mob {
         now.add(relicId);
         player.setData(MassRelics.OWNED, List.copyOf(now));
         ItemStack stack = new ItemStack(relic.item().get());
-        if (!player.addItem(stack)) player.drop(stack, false);
+        if (!player.addItem(stack)) player.spawnAtLocation(player.level(), stack);
         level().broadcastEntityEvent(this, DEAL);
         say(SoundEvents.WANDERING_TRADER_YES, 0.6f);
         Packets.openCatalog(player, this); // refreshes the open catalog
