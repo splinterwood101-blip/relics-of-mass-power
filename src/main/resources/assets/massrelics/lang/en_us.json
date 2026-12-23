@@ -1,0 +1,21 @@
+{
+  "itemGroup.massrelics": "Relics of Mass Power",
+  "item.massrelics.practice_relic": "Practice Relic",
+  "item.massrelics.practice_relic.desc": "A dud for testing. Right-click to give it XP.",
+  "entity.massrelics.hector": "Hector the Collector",
+  "entity.massrelics.hector.arrives": "Hector the Collector is waiting near your bed",
+  "entity.massrelics.hector.leaves": "Hector the Collector has left with the night",
+  "relic.massrelics.evolution": "Evolution %s of %s",
+  "relic.massrelics.level": "Level %s (%s/%s XP)",
+  "relic.massrelics.maxed": "Fully evolved",
+  "relic.massrelics.level_up": "%s reached level %s",
+  "relic.massrelics.evolved": "%s evolved! It is now evolution %s",
+  "screen.massrelics.catalog": "Hector's Catalog",
+  "screen.massrelics.search": "Search relics",
+  "screen.massrelics.nothing": "Hector doesn't have that one.",
+  "screen.massrelics.tags": "Tags: %s",
+  "screen.massrelics.buy": "Buy for %s gold",
+  "screen.massrelics.owned": "You own this relic",
+  "screen.massrelics.poor": "Not enough gold",
+  "commands.massrelics.forget": "Hector forgot which relics you own"
+}

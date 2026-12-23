@@ -12,6 +12,12 @@ neoForge {
     version = project.neo_version
     runs {
         client { client() }
+        // the automatic in-game check: opens the world "check" and plays through a night with Hector
+        selfCheck {
+            client()
+            systemProperty 'massrelics.selfcheck', 'true'
+            programArguments.addAll '--quickPlaySingleplayer', 'check'
+        }
         server { server(); programArgument '--nogui' }
         gameTestServer {
             type = "gameTestServer"
@@ -35,6 +41,8 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 }
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
+
+jar { exclude 'com/massrelics/dev/**' }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
