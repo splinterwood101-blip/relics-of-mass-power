@@ -264,7 +264,7 @@ public final class Glutton {
         if (!(e.getSource().getEntity() instanceof ServerPlayer p) || e.getEntity() == p || !state(p).awake() || !(e.getEntity() instanceof Enemy)) return;
         if (e.getSource().is(PETRIFIED) || RelicItem.data(StoneGluttonItem.find(p)).evolution() < 1) return;
         LivingEntity m = e.getEntity();
-        boolean immune = m.getType().is(EntityTypeTags.IGNORES_POISON_AND_REGEN) || m.getType() == EntityTypes.SPIDER || m.getType() == EntityTypes.CAVE_SPIDER;
+        boolean immune = m.typeHolder().is(EntityTypeTags.IGNORES_POISON_AND_REGEN) || m.getType() == EntityTypes.SPIDER || m.getType() == EntityTypes.CAVE_SPIDER;
         m.addEffect(new MobEffectInstance(immune ? MobEffects.WITHER : MobEffects.POISON, 100, 1), p);
     }
 
