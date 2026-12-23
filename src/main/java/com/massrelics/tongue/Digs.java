@@ -1,37 +1,36 @@
 package com.massrelics.tongue;
 
 import com.massrelics.MassRelics;
+import com.massrelics.chest.LootChest;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicItem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrushableBlock;
-import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.util.ArrayList;
@@ -42,11 +41,14 @@ import java.util.List;
  * close with the relic. When it has been brushed away, the relic decides what was in it.
  */
 public final class Digs {
-    public record Found(boolean treasure, boolean undead) {}
+    /** chests: how many came up. boss: a mini boss came up instead, carrying the loot. */
+    public record Found(boolean treasure, boolean undead, boolean boss, int chests) {}
 
     public static void tick(PlayerTickEvent.Post e) {
-        if (!(e.getEntity() instanceof ServerPlayer p) || p.tickCount % 10 != 0 || !p.isAlive() || p.isSpectator()) return;
+        if (!(e.getEntity() instanceof ServerPlayer p) || p.tickCount % 5 != 0 || !p.isAlive() || p.isSpectator()) return;
         RumorBook book = p.getData(MassRelics.RUMORS);
+        if (!book.digs().isEmpty()) eye(p, book);
+        if (p.tickCount % 10 != 0) return;
         for (RumorBook.Dig dig : book.digs()) {
             if (dig.level() != p.level().dimension()) continue;
             double dx = p.getX() - dig.pos().getX(), dz = p.getZ() - dig.pos().getZ(), far = dx * dx + dz * dz;
@@ -57,25 +59,47 @@ public final class Digs {
         }
     }
 
+    /** Evolution 1, Twitching Eye: while you hold the relic, it points at the nearest spot. */
+    private static void eye(ServerPlayer p, RumorBook book) {
+        ItemStack relic = p.getMainHandItem().getItem() instanceof LooseTongueItem ? p.getMainHandItem() : p.getOffhandItem();
+        if (!(relic.getItem() instanceof LooseTongueItem) || !LooseTongueItem.eye(RelicItem.data(relic))) return;
+        RumorBook.Dig nearest = null;
+        double best = Double.MAX_VALUE;
+        for (RumorBook.Dig d : book.digs()) {
+            double dx = d.pos().getX() + 0.5 - p.getX(), dz = d.pos().getZ() + 0.5 - p.getZ();
+            if (d.level() == p.level().dimension() && dx * dx + dz * dz < best) {
+                best = dx * dx + dz * dz;
+                nearest = d;
+            }
+        }
+        if (nearest == null) {
+            p.sendOverlayMessage(Component.translatable("rumor.massrelics.eye.elsewhere").withStyle(ChatFormatting.GREEN));
+            return;
+        }
+        double dx = nearest.pos().getX() + 0.5 - p.getX(), dz = nearest.pos().getZ() + 0.5 - p.getZ(), dy = nearest.pos().getY() - p.getY();
+        int turn = Math.floorMod(Math.round((Math.toDegrees(Math.atan2(-dx, dz)) - p.getYRot()) / 45), 8);
+        String height = !nearest.placed() && nearest.kind() != Kind.DARK || Math.abs(dy) < 5 ? "" : dy < 0 ? ".below" : ".above";
+        p.sendOverlayMessage(Component.translatable("rumor.massrelics.eye" + height, "\u2191\u2197\u2192\u2198\u2193\u2199\u2190\u2196".substring(turn, turn + 1), (int) Math.sqrt(best)).withStyle(ChatFormatting.GREEN));
+    }
+
     private static void place(ServerPlayer p, RumorBook.Dig dig) {
         if (LooseTongueItem.find(p).isEmpty()) {
             p.sendOverlayMessage(Component.translatable("rumor.massrelics.need_relic"));
             return;
         }
         ServerLevel level = p.level();
-        BlockPos spot = surface(level, dig.pos());
+        BlockPos spot = dig.kind().cave() ? cave(level, dig.pos(), dig.kind(), p.getBlockY()) : surface(level, dig.pos());
         if (spot == null) { // nothing but water and buildings here: money back
             save(p, dig, null);
             takeMap(p, dig);
-            ItemStack money = new ItemStack(Items.EMERALD, LooseTongueItem.PRICE[dig.tier()]);
-            if (!p.addItem(money)) p.spawnAtLocation(level, money);
+            refund(p, dig);
             p.sendSystemMessage(Component.translatable("rumor.massrelics.refund").withStyle(ChatFormatting.GRAY));
             return;
         }
         boolean sand = level.getBlockState(spot).is(BlockTags.SAND);
         level.setBlock(spot, (sand ? Blocks.SUSPICIOUS_SAND : Blocks.SUSPICIOUS_GRAVEL).defaultBlockState(), 3);
-        save(p, dig, new RumorBook.Dig(dig.id(), dig.level(), spot, true, dig.tier()));
-        p.sendOverlayMessage(Component.translatable("rumor.massrelics.close").withStyle(ChatFormatting.GREEN));
+        save(p, dig, dig.placedAt(spot));
+        p.sendSystemMessage(Component.translatable("rumor.massrelics.close" + (dig.kind() == Kind.DARK ? ".dark" : "")).withStyle(ChatFormatting.GREEN));
     }
 
     /** The nearest natural ground to the X; never swaps out something a player built with. */
@@ -92,8 +116,46 @@ public final class Digs {
         return null;
     }
 
+    /** The nearest cave floor to the X. When it's solid rock all around, a small hollow is made for it. */
+    private static BlockPos cave(ServerLevel level, BlockPos near, Kind kind, int height) {
+        boolean nether = kind == Kind.NETHER;
+        int low = nether ? 32 : -58, high = nether ? 112 : -6;
+        for (int r = 0; r <= 16; r++) {
+            BlockPos best = null;
+            for (int x = -r; x <= r; x++)
+                for (int z = -r; z <= r; z++) {
+                    if (Math.max(Math.abs(x), Math.abs(z)) != r) continue;
+                    for (int y = low; y <= high; y++) {
+                        BlockPos p = new BlockPos(near.getX() + x, y, near.getZ() + z);
+                        if (!natural(level.getBlockState(p)) || !free(level, p.above()) || !free(level, p.above(2)) || !natural(level.getBlockState(p.below()))) continue;
+                        if (!nether && !level.getBiome(p).is(kind.biome)) continue;
+                        if (best == null || Math.abs(y - height) < Math.abs(best.getY() - height)) best = p;
+                    }
+                }
+            if (best != null) return best;
+        }
+        for (int i = 0; i < 40; i++) {
+            BlockPos p = new BlockPos(near.getX() + level.getRandom().nextInt(25) - 12, nether ? 60 + level.getRandom().nextInt(30) : -50 + level.getRandom().nextInt(12), near.getZ() + level.getRandom().nextInt(25) - 12);
+            boolean ok = true;
+            for (BlockPos b : BlockPos.betweenClosed(p.offset(-2, -1, -2), p.offset(2, 4, 2))) ok &= natural(level.getBlockState(b)) || level.getBlockState(b).isAir();
+            if (!ok) continue;
+            for (BlockPos b : BlockPos.betweenClosed(p.offset(-1, 1, -1), p.offset(1, 3, 1))) level.setBlock(b, Blocks.AIR.defaultBlockState(), 3);
+            for (BlockPos b : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 0, 1)))
+                if (level.getBlockState(b).isAir()) level.setBlock(b, (nether ? Blocks.BLACKSTONE : Blocks.DEEPSLATE).defaultBlockState(), 3);
+            return p;
+        }
+        return null;
+    }
+
+    private static boolean free(ServerLevel level, BlockPos p) {
+        BlockState s = level.getBlockState(p);
+        return s.getFluidState().isEmpty() && s.getCollisionShape(level, p).isEmpty();
+    }
+
     private static boolean natural(BlockState s) {
         return s.is(BlockTags.DIRT) || s.is(BlockTags.SAND) || s.is(BlockTags.BASE_STONE_OVERWORLD) || s.is(BlockTags.TURNS_INTO_DIRT_PATH)
+                || s.is(BlockTags.BASE_STONE_NETHER) || s.is(BlockTags.NYLIUM) || s.is(BlockTags.MOSS_BLOCKS) || s.getBlock() == Blocks.SCULK
+                || s.getBlock() == Blocks.SOUL_SAND || s.getBlock() == Blocks.SOUL_SOIL
                 || s.getBlock() == Blocks.GRASS_BLOCK || s.getBlock() == Blocks.GRAVEL || s.getBlock() == Blocks.SNOW_BLOCK || s.getBlock() == Blocks.MUD;
     }
 
@@ -111,33 +173,46 @@ public final class Digs {
             p.sendSystemMessage(Component.translatable("rumor.massrelics.ruined").withStyle(ChatFormatting.RED));
             return;
         }
+        finish(p, dig);
+    }
+
+    /** The spot was brushed away: gives the player whatever the rumor was worth. */
+    public static Found finish(ServerPlayer p, RumorBook.Dig dig) {
         ItemStack relic = LooseTongueItem.find(p);
-        Found found = payOut(p, relic.isEmpty() ? RelicData.NEW : RelicItem.data(relic), dig.pos(), dig.tier());
-        String told = found.treasure() ? "true" : "lie." + level.getRandom().nextInt(4);
-        p.sendSystemMessage(Component.translatable("rumor.massrelics." + told).withStyle(found.treasure() ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        RelicData d = relic.isEmpty() ? RelicData.NEW : RelicItem.data(relic);
+        Found found = payOut(p, d, dig.pos(), dig.kind(), dig.tier());
+        String told = found.boss() ? "boss" : !found.treasure() ? "lie." + p.level().getRandom().nextInt(4) : found.chests() > 1 ? "true.more" : "true";
+        p.sendSystemMessage(Component.translatable("rumor.massrelics." + told, found.chests())
+                .withStyle(found.boss() ? ChatFormatting.RED : found.treasure() ? ChatFormatting.GREEN : ChatFormatting.GRAY));
         if (found.undead()) p.sendSystemMessage(Component.translatable("rumor.massrelics.undead").withStyle(ChatFormatting.RED));
-        if (!relic.isEmpty()) RelicItem.gainXp(p, relic, found.treasure() ? LooseTongueItem.XP_TRUE : LooseTongueItem.XP_LIE);
+        boolean worth = found.treasure() || found.boss();
+        if (!worth && LooseTongueItem.refunds(d)) {
+            refund(p, dig);
+            p.sendSystemMessage(Component.translatable("rumor.massrelics.money_back", dig.paid()).withStyle(ChatFormatting.GREEN));
+        }
+        if (!relic.isEmpty()) RelicItem.gainXp(p, relic, LooseTongueItem.XP[dig.kind().ordinal()] / (worth ? 1 : 2));
+        return found;
+    }
+
+    private static void refund(ServerPlayer p, RumorBook.Dig dig) {
+        ItemStack money = new ItemStack(Items.EMERALD, dig.paid());
+        if (!p.addItem(money)) p.spawnAtLocation(p.level(), money);
     }
 
     /** Rolls the relic's luck at a brushed spot and puts whatever was there into the world. */
-    public static Found payOut(ServerPlayer p, RelicData d, BlockPos pos, int tier) {
+    public static Found payOut(ServerPlayer p, RelicData d, BlockPos pos, Kind kind, int tier) {
         ServerLevel level = p.level();
         RandomSource rnd = level.getRandom();
-        boolean treasure = rnd.nextFloat() * 100 < LooseTongueItem.luck(d);
-        boolean undead = LooseTongueItem.chests(d) && rnd.nextFloat() < LooseTongueItem.UNDEAD_CHANCE;
+        boolean lucky = rnd.nextFloat() * 100 < LooseTongueItem.luck(d), peaceful = level.getDifficulty() == Difficulty.PEACEFUL;
+        if (kind.guarded() && !lucky && !peaceful && boss(p, pos, kind, tier, loot(level, rnd, d, kind, tier))) return new Found(false, false, true, 0);
+        boolean treasure = lucky || kind.guarded(), undead = kind == Kind.NORMAL && !peaceful && LooseTongueItem.chests(d) && rnd.nextFloat() < LooseTongueItem.UNDEAD_CHANCE;
+        int chests = 0;
         if (treasure) {
-            List<ItemStack> loot = new ArrayList<>();
-            for (int n = rnd.nextIntBetweenInclusive(LooseTongueItem.lootMin(d), LooseTongueItem.lootMax(d)); n > 0; n--) loot.add(loot(level, rnd, tier));
             if (LooseTongueItem.chests(d)) {
-                level.setBlock(pos, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, p.getDirection().getOpposite()), 3);
-                if (level.getBlockEntity(pos) instanceof ChestBlockEntity chest)
-                    for (ItemStack s : loot) {
-                        int slot = rnd.nextInt(27);
-                        while (!chest.getItem(slot).isEmpty()) slot = (slot + 1) % 27;
-                        chest.setItem(slot, s);
-                    }
-                level.playSound(null, pos, SoundEvents.CHEST_OPEN, SoundSource.BLOCKS, 0.7f, 0.8f);
-            } else for (ItemStack s : loot) {
+                chests = 1;
+                if (LooseTongueItem.moreChests(d) && rnd.nextFloat() < LooseTongueItem.SECOND_CHEST) chests += rnd.nextFloat() < LooseTongueItem.THIRD_CHEST ? 2 : 1;
+                chests(p, pos, kind, tier, d, chests);
+            } else for (ItemStack s : loot(level, rnd, d, kind, tier)) {
                 ItemEntity item = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, s);
                 item.setDefaultPickUpDelay();
                 level.addFreshEntity(item);
@@ -145,7 +220,54 @@ public final class Digs {
             level.sendParticles(ParticleTypes.HAPPY_VILLAGER, pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5, 15, 0.4, 0.3, 0.4, 0);
         }
         if (undead) raise(level, pos, rnd);
-        return new Found(treasure, undead);
+        return new Found(treasure, undead, false, chests);
+    }
+
+    /** The first chest stands on the spot, the others on free places next to it, all facing the player. */
+    private static void chests(ServerPlayer p, BlockPos pos, Kind kind, int tier, RelicData d, int count) {
+        ServerLevel level = p.level();
+        float yaw = p.getDirection().getOpposite().toYRot();
+        List<BlockPos> places = new ArrayList<>(List.of(pos.above()));
+        for (BlockPos b : List.of(pos.above().relative(p.getDirection().getClockWise()), pos.above().relative(p.getDirection().getCounterClockWise()), pos.above().relative(p.getDirection())))
+            if (free(level, b)) places.add(b);
+        for (int i = 0; i < count; i++)
+            LootChest.spawn(level, Vec3.atBottomCenterOf(places.get(Math.min(i, places.size() - 1))), yaw, kind.look, loot(level, level.getRandom(), d, kind, tier));
+        level.playSound(null, pos, SoundEvents.CHEST_LOCKED, SoundSource.BLOCKS, 0.8f, 0.8f);
+    }
+
+    /** Bigger, tougher and named. It holds the loot, and drops it when it dies. */
+    private static boolean boss(ServerPlayer p, BlockPos pos, Kind kind, int tier, List<ItemStack> loot) {
+        ServerLevel level = p.level();
+        boolean nether = kind == Kind.NETHER;
+        List<EntityType<? extends Mob>> kinds = nether ? List.of(EntityTypes.WITHER_SKELETON) : List.of(EntityTypes.ZOMBIE, EntityTypes.SKELETON, EntityTypes.HUSK, EntityTypes.STRAY);
+        EntityType<? extends Mob> type = kinds.get(level.getRandom().nextInt(kinds.size()));
+        Mob mob = type.spawn(level, pos.above(), EntitySpawnReason.EVENT);
+        if (mob == null) return false;
+        if (mob.isBaby()) mob.setBaby(false);
+        mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(nether ? 80 : 50 + 15 * tier);
+        mob.setHealth(mob.getMaxHealth());
+        mob.getAttribute(Attributes.SCALE).setBaseValue(1.35);
+        mob.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(0.5);
+        mob.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(mob.getAttributeBaseValue(Attributes.ATTACK_DAMAGE) + 3);
+        if (!nether) {
+            mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
+            if (type == EntityTypes.ZOMBIE || type == EntityTypes.HUSK) mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        }
+        for (EquipmentSlot slot : EquipmentSlot.values()) mob.setDropChance(slot, 0);
+        mob.setCustomName(Component.translatable("entity.massrelics.boss." + kind.name).withStyle(ChatFormatting.RED));
+        mob.setCustomNameVisible(true);
+        mob.setPersistenceRequired();
+        mob.setData(MassRelics.BOSS_LOOT, List.copyOf(loot));
+        if (!p.isCreative()) mob.setTarget(p);
+        level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, pos.getX() + 0.5, pos.getY() + 1.5, pos.getZ() + 0.5, 40, 0.5, 1, 0.5, 0.03);
+        level.playSound(null, pos, SoundEvents.TRIAL_SPAWNER_OMINOUS_ACTIVATE, SoundSource.HOSTILE, 1, 0.8f);
+        return true;
+    }
+
+    public static void bossDrops(LivingDropsEvent e) {
+        if (!(e.getEntity() instanceof Mob mob) || !mob.hasData(MassRelics.BOSS_LOOT)) return;
+        for (ItemStack s : mob.getData(MassRelics.BOSS_LOOT)) e.getDrops().add(new ItemEntity(mob.level(), mob.getX(), mob.getY() + 0.5, mob.getZ(), s.copy()));
+        mob.setData(MassRelics.BOSS_LOOT, List.of());
     }
 
     private static void raise(ServerLevel level, BlockPos pos, RandomSource rnd) {
@@ -157,18 +279,13 @@ public final class Digs {
         level.playSound(null, pos, SoundEvents.ZOMBIE_AMBIENT, SoundSource.HOSTILE, 1, 0.7f);
     }
 
-    /** One find. Longer trips (tier 1 and 2) bring more of it, and better things more often. */
-    private static ItemStack loot(ServerLevel level, RandomSource rnd, int tier) {
-        int roll = rnd.nextInt(100) + tier * 15;
-        if (roll < 36) return some(Items.EMERALD, rnd, 4 + 3 * tier, 9 + 6 * tier);
-        if (roll < 64) return some(Items.GOLD_INGOT, rnd, 3 + 3 * tier, 8 + 5 * tier);
-        if (roll < 78) return some(Items.GOLDEN_APPLE, rnd, 1, 1 + tier);
-        if (roll < 90) return some(Items.DIAMOND, rnd, 1 + tier / 2, 2 + tier);
-        var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(EnchantmentTags.ON_RANDOM_LOOT);
-        return EnchantmentHelper.enchantItem(rnd, new ItemStack(Items.BOOK), 12 + 9 * tier, level.registryAccess(), enchantments);
+    /** Everything in one chest (or carried by one mini boss). */
+    private static List<ItemStack> loot(ServerLevel level, RandomSource rnd, RelicData d, Kind kind, int tier) {
+        List<ItemStack> loot = new ArrayList<>();
+        for (int n = rnd.nextIntBetweenInclusive(LooseTongueItem.lootMin(d), LooseTongueItem.lootMax(d)); n > 0; n--)
+            loot.add(Loot.roll(level, rnd, kind, tier, LooseTongueItem.richer(d)));
+        return loot;
     }
-
-    private static ItemStack some(Item item, RandomSource rnd, int min, int max) { return new ItemStack(item, rnd.nextIntBetweenInclusive(min, max)); }
 
     private static void save(ServerPlayer p, RumorBook.Dig old, RumorBook.Dig now) {
         p.setData(MassRelics.RUMORS, p.getData(MassRelics.RUMORS).change(old, now));

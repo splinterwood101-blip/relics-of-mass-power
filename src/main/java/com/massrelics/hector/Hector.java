@@ -2,6 +2,7 @@ package com.massrelics.hector;
 
 import com.massrelics.MassRelics;
 import com.massrelics.net.Packets;
+import com.massrelics.relic.RelicCopies;
 import com.massrelics.relic.Relics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -60,15 +61,19 @@ public class Hector extends Mob {
     public void sell(ServerPlayer player, Identifier relicId) {
         Relics.Relic relic = Relics.get(relicId);
         List<Identifier> owned = player.getData(MassRelics.OWNED);
-        if (relic == null || owned.contains(relicId) || !isAlive() || !player.isAlive() || player.level() != level() || distanceToSqr(player) > 64) return;
-        if (!player.hasInfiniteMaterials() && !pay(player.getInventory(), Items.GOLD_INGOT, Relics.PRICE)) {
+        if (relic == null || !isAlive() || !player.isAlive() || player.level() != level() || distanceToSqr(player) > 64) return;
+        boolean lost = owned.contains(relicId);
+        if (lost && RelicCopies.carries(player, relic)) return;
+        if (!lost && !player.hasInfiniteMaterials() && !pay(player.getInventory(), Items.GOLD_INGOT, Relics.PRICE)) {
             say(SoundEvents.VILLAGER_NO, 0.6f);
             return;
         }
-        List<Identifier> now = new ArrayList<>(owned);
-        now.add(relicId);
-        player.setData(MassRelics.OWNED, List.copyOf(now));
-        ItemStack stack = new ItemStack(relic.item().get());
+        if (!lost) {
+            List<Identifier> now = new ArrayList<>(owned);
+            now.add(relicId);
+            player.setData(MassRelics.OWNED, List.copyOf(now));
+        }
+        ItemStack stack = RelicCopies.give(player, relic, lost); // a lost relic comes back for free, levels and all
         if (!player.addItem(stack)) player.spawnAtLocation(player.level(), stack);
         level().broadcastEntityEvent(this, DEAL);
         say(SoundEvents.WANDERING_TRADER_YES, 0.6f);

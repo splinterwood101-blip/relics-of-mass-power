@@ -27,5 +27,10 @@ public final class Relics {
         return null;
     }
 
+    public static Relic of(Item item) {
+        for (Relic r : ALL) if (r.item().get() == item) return r;
+        return null;
+    }
+
     private Relics() {}
 }

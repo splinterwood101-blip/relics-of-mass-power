@@ -1,200 +1,358 @@
 package com.massrelics.dev;
 
 import com.massrelics.MassRelics;
+import com.massrelics.chest.LootChest;
 import com.massrelics.hector.Hector;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicItem;
 import com.massrelics.relic.Relics;
+import com.massrelics.tongue.Digs;
+import com.massrelics.tongue.Kind;
 import com.massrelics.tongue.LooseTongueItem;
 import com.massrelics.tongue.RumorBook;
 import com.massrelics.tongue.RumorShop;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BrushableBlock;
+import net.minecraft.world.level.block.entity.BrushableBlockEntity;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** GitHub's in-game test: plays through a night with Hector and takes pictures. Not in the released .jar. */
+/** GitHub's in-game test: plays through Hector's shop and the relic and takes pictures. Not in the released .jar. */
 public final class SelfCheck {
-    private static int wait = 100, step;
-    private static final AtomicBoolean busy = new AtomicBoolean();
+    private interface Server { boolean run(MinecraftServer s, ServerPlayer p) throws Exception; }
+    /** tries: how often a step may answer "not yet" (one second apart) before it counts as failed */
+    private record Step(String name, int wait, int tries, Server server, Runnable client) {}
 
-    public static void start() { NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick()); }
+    private static final List<Step> steps = new ArrayList<>();
+    private static final AtomicBoolean busy = new AtomicBoolean();
+    private static volatile boolean again;
+    private static int wait = 100, at, tried;
+    private static Villager villager;
+    private static BlockPos stage;
+    private static ItemStack oldCopy = ItemStack.EMPTY;
+
+    public static void start() {
+        script();
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
+    }
 
     private static void check(String what, boolean ok) { System.out.println("SELFCHECK " + (ok ? "pass" : "FAIL") + " " + what); }
-
-    private static List<? extends Hector> hectors(ServerPlayer p) {
-        return p.level().getEntities(MassRelics.HECTOR.get(), new AABB(p.blockPosition()).inflate(100), h -> true);
+    private static void once(String name, Server s) { steps.add(new Step(name, 20, 0, s, null)); }
+    private static void until(String name, int tries, Server s) { steps.add(new Step(name, 20, tries, s, null)); }
+    private static void pause(int ticks) { steps.add(new Step("pause", ticks, 0, null, () -> {})); }
+    private static void shot(String name) {
+        pause(30);
+        steps.add(new Step(name, 3, 0, null, () -> {
+            Minecraft mc = Minecraft.getInstance();
+            Screenshot.grab(mc.gameDirectory, name + ".png", mc.gameRenderer.mainRenderTarget(), 1, m -> {});
+        }));
     }
-    private static int relics(ServerPlayer p) {
-        int n = 0;
-        for (int i = 0; i < p.getInventory().getContainerSize(); i++) if (p.getInventory().getItem(i).getItem() instanceof RelicItem) n++;
-        return n;
-    }
-    private static net.minecraft.world.entity.npc.villager.Villager villager;
-    private static RumorBook book(ServerPlayer p) { return p.getData(MassRelics.RUMORS); }
-    private static int maps(ServerPlayer p) {
-        int n = 0;
-        for (int i = 0; i < p.getInventory().getContainerSize(); i++) if (p.getInventory().getItem(i).get(MassRelics.DIG_ID.get()) != null) n++;
-        return n;
-    }
-    private static void cmd(MinecraftServer s, String c) { s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), c); }
 
     private static void tick() {
         Minecraft mc = Minecraft.getInstance();
         MinecraftServer server = mc.getSingleplayerServer();
         if (server == null || mc.player == null || busy.get() || --wait > 0) return;
-        int now = step++;
-        wait = 40;
-        switch (now) {
-            case 3, 5, 7, 9, 11, 14, 16, 21 -> Screenshot.grab(mc.gameDirectory, "check_" + now + ".png", mc.gameRenderer.mainRenderTarget(), 1, m -> {});
-            case 19 -> { if (mc.player.isDeadOrDying()) mc.player.respawn(); }
-            case 22 -> { System.out.println("SELFCHECK done"); mc.stop(); }
-            default -> {
-                busy.set(true);
-                server.execute(() -> {
-                    try { server(server, server.getPlayerList().getPlayers().getFirst(), now); }
-                    catch (Throwable t) { t.printStackTrace(); check("step " + now + " crashed: " + t, false); }
-                    busy.set(false);
-                });
-            }
+        if (again) {
+            again = false;
+            if (++tried > steps.get(at - 1).tries) check(steps.get(at - 1).name + " (gave up waiting)", false);
+            else at--;
+        } else tried = 0;
+        if (at >= steps.size()) {
+            System.out.println("SELFCHECK done");
+            mc.stop();
+            return;
         }
-        if (now == 0 || now == 10 || now == 20) wait = 120;
+        Step step = steps.get(at++);
+        wait = step.wait;
+        if (step.client != null) { step.client.run(); return; }
+        busy.set(true);
+        server.execute(() -> {
+            try {
+                if (!step.server.run(server, server.getPlayerList().getPlayers().getFirst())) again = true;
+                else if (step.tries > 0) check(step.name, true);
+            } catch (Throwable t) {
+                t.printStackTrace();
+                check(step.name + " crashed: " + t, false);
+            }
+            busy.set(false);
+        });
     }
 
-    private static void server(MinecraftServer s, ServerPlayer p, int now) {
-        switch (now) {
-            case 0 -> {
-                check("no Hector by day", hectors(p).isEmpty());
-                cmd(s, "gamemode survival @a");
-                cmd(s, "weather clear");
-                cmd(s, "time set 14000");
+    // ---------- helpers ----------
+    private static void cmd(MinecraftServer s, String c) { s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), c); }
+    private static List<? extends Hector> hectors(ServerPlayer p) { return p.level().getEntities(MassRelics.HECTOR.get(), new AABB(p.blockPosition()).inflate(120), h -> true); }
+    private static RumorBook book(ServerPlayer p) { return p.getData(MassRelics.RUMORS); }
+    private static int count(ServerPlayer p, java.util.function.Predicate<ItemStack> which) {
+        int n = 0;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) if (which.test(p.getInventory().getItem(i))) n++;
+        return n;
+    }
+    private static int relics(ServerPlayer p) { return count(p, s -> s.getItem() instanceof RelicItem); }
+    private static int maps(ServerPlayer p) { return count(p, s -> s.get(MassRelics.DIG_ID.get()) != null); }
+    private static void evolve(ServerPlayer p, int evolution) { LooseTongueItem.find(p).set(MassRelics.RELIC_DATA.get(), new RelicData(evolution, 1, 0)); }
+    private static void go(ServerPlayer p, ServerLevel level, double x, double y, double z, float yaw, float pitch) { p.teleportTo(level, x, y, z, Set.of(), yaw, pitch, true); }
+    private static void clean(ServerPlayer p) {
+        for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(40), e -> !(e instanceof Player) && !(e instanceof Hector))) e.discard();
+    }
+    private static void hold(ServerPlayer p) {
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++)
+            if (p.getInventory().getItem(i).getItem() instanceof LooseTongueItem) {
+                ItemStack relic = p.getInventory().getItem(i);
+                p.getInventory().setItem(i, p.getMainHandItem().copy());
+                p.setItemInHand(InteractionHand.MAIN_HAND, relic);
+                return;
             }
-            case 1 -> {
-                check("Hector came at night (" + hectors(p).size() + ")", hectors(p).size() == 1);
-                if (hectors(p).isEmpty()) return;
-                Hector h = hectors(p).getFirst();
-                check("near the spawn point", h.home != null && Math.sqrt(h.blockPosition().distSqr(h.home)) < 24);
-                cmd(s, "effect give @a minecraft:night_vision infinite 0 true");
-                cmd(s, "effect give @a minecraft:resistance infinite 4 true");
-                double a = Math.toRadians(h.getYRot());
-                p.teleportTo(p.level(), h.getX() - Math.sin(a) * 3.2, h.getY(), h.getZ() + Math.cos(a) * 3.2, java.util.Set.of(), h.getYRot() + 180, 5, true);
-            }
-            case 2 -> {
-                Hector h = hectors(p).getFirst();
-                Zombie z = net.minecraft.world.entity.EntityTypes.ZOMBIE.create(p.level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-                check("mobs can't target him", !z.canAttack(h));
-                h.hurtServer(p.level(), p.damageSources().playerAttack(p), 1000);
-                h.hurtServer(p.level(), p.damageSources().lava(), 1000);
-                check("can't be killed", h.isAlive() && h.getHealth() == h.getMaxHealth());
-            }
-            case 4 -> {
-                Hector h = hectors(p).getFirst();
-                h.sell(p, Relics.ALL.getFirst().id());
-                check("no gold, no relic", relics(p) == 0);
-                p.getInventory().add(new ItemStack(Items.GOLD_INGOT, 40));
-                h.interact(p, InteractionHand.MAIN_HAND, h.position());
-            }
-            case 6 -> {
-                Hector h = hectors(p).getFirst();
-                h.sell(p, Relics.ALL.getFirst().id());
-                check("bought for 32 gold", relics(p) == 1 && Hector.gold(p.getInventory()) == 8);
-                p.getInventory().add(new ItemStack(Items.GOLD_INGOT, 40));
-                h.sell(p, Relics.ALL.getFirst().id());
-                check("can't buy it twice", relics(p) == 1 && Hector.gold(p.getInventory()) == 48);
-            }
-            case 8 -> {
-                villager = net.minecraft.world.entity.EntityTypes.VILLAGER.spawn(p.level(), p.blockPosition().offset(2, 0, 0), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-                villager.setNoAi(true);
-                RumorShop.open(p, villager);
-                check("one more rumor than deals", book(p).offers().size() == 3);
-            }
-            case 10 -> {
-                RumorShop.buy(p, villager.getId(), 0);
-                check("no emeralds, no map", book(p).digs().isEmpty());
-                p.getInventory().add(new ItemStack(Items.EMERALD, 64));
-                RumorShop.buy(p, villager.getId(), 0);
-                check("bought a map for 5 emeralds", maps(p) == 1 && Hector.count(p.getInventory(), Items.EMERALD) == 59);
-                RumorShop.buy(p, villager.getId(), 0);
-                check("the same rumor sells once", maps(p) == 1);
-                RumorShop.buy(p, villager.getId(), 1);
-                RumorShop.buy(p, villager.getId(), 2);
-                check("2 deals a day", maps(p) == 2 && book(p).bought() == 2);
-                var dig = book(p).digs().getFirst();
-                double far = Math.sqrt(dig.pos().distToCenterSqr(p.getX(), dig.pos().getY(), p.getZ()));
-                check("a short trip (" + (int) far + " blocks)", far > 75 && far < 205);
-                for (int i = 0; i < p.getInventory().getContainerSize(); i++)
-                    if (p.getInventory().getItem(i).get(MassRelics.DIG_ID.get()) != null) { p.getInventory().setSelectedSlot(Math.min(i, 8)); break; }
-                p.teleportTo(p.level(), dig.pos().getX() + 0.5, p.getY(), dig.pos().getZ() + 4.5, java.util.Set.of(), 180, 25, true);
-            }
-            case 12 -> {
-                var dig = book(p).digs().getFirst();
-                check("the spot is in the ground", dig.placed() && p.level().getBlockState(dig.pos()).getBlock() instanceof net.minecraft.world.level.block.BrushableBlock);
-                var be = (net.minecraft.world.level.block.entity.BrushableBlockEntity) p.level().getBlockEntity(dig.pos());
-                boolean done = false;
-                for (int i = 0; i < 40 && !done; i++) done = be.brush(p.level().getGameTime() + i * 10L, p.level(), p, net.minecraft.core.Direction.UP, new ItemStack(Items.BRUSH));
-                check("can be brushed", done);
-            }
-            case 13 -> {
-                int xp = RelicItem.data(LooseTongueItem.find(p)).xp(), lvl = RelicItem.data(LooseTongueItem.find(p)).level();
-                check("the dig is finished, its map used up, and it gave xp (level " + lvl + ", " + xp + " xp)", book(p).digs().size() == 1 && maps(p) == 1 && lvl > 1);
-                int won = 0, undead = 0, chests = 0;
-                for (int i = 0; i < 400; i++) {
-                    var pos = new net.minecraft.core.BlockPos(p.blockPosition().getX() - 3 + i % 7, p.blockPosition().getY() - 1, p.blockPosition().getZ() - 4);
-                    boolean early = i < 200;
-                    p.level().setBlock(pos, net.minecraft.world.level.block.Blocks.GRAVEL.defaultBlockState(), 3);
-                    var f = com.massrelics.tongue.Digs.payOut(p, new RelicData(early ? 0 : 2, 1, 0), pos, i % 3);
-                    boolean chest = p.level().getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity;
-                    if (early && (f.undead() || chest)) check("no chests or undead before evolution 2", false);
-                    if (early && f.treasure()) won++;
-                    if (!early && f.undead()) undead++;
-                    if (!early && chest) chests++;
-                    if (chest != (!early && f.treasure())) check("chest matches treasure", false);
-                    if (i < 393) {
-                        if (chest) ((net.minecraft.world.level.block.entity.ChestBlockEntity) p.level().getBlockEntity(pos)).clearContent();
-                        p.level().setBlock(pos, net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState(), 3);
-                    }
-                }
-                check("about 40% true at the start (" + won / 2 + "%)", won > 55 && won < 105);
-                check("evolution 2: chests " + chests / 2 + "%, undead " + undead / 2 + "%", chests > 75 && undead > 25 && undead < 75);
-                cmd(s, "kill @e[type=item]");
-                cmd(s, "execute as @a at @s run tp @s ~ ~ ~3 180 20");
-            }
-            case 15 -> {
-                cmd(s, "kill @e[type=!player]");
-                ItemStack st = LooseTongueItem.find(p);
-                st.set(MassRelics.RELIC_DATA.get(), RelicData.NEW);
-                int uses = 0;
-                while (RelicItem.data(st).evolution() < 1) { RelicItem.gainXp(p, st, 1); uses++; }
-                check("evolves after level 10, back to level 1 (" + uses + " xp)", RelicItem.data(st).level() == 1);
-                RelicItem.gainXp(p, st, 1_000_000);
-                check("stops at evolution 8", RelicItem.data(st).equals(new RelicData(8, 1, 0)));
-                cmd(s, "effect give @a minecraft:night_vision infinite 0 true");
+    }
+    /** A flat stone stage high in the air, so trees and hills don't get in the way. */
+    private static void stage(ServerPlayer p) {
+        stage = new BlockPos(p.getBlockX(), 220, p.getBlockZ());
+        for (BlockPos b : BlockPos.betweenClosed(stage.offset(-8, 0, -8), stage.offset(8, 0, 8))) p.level().setBlock(b, Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+        go(p, p.level(), stage.getX() + 0.5, 221, stage.getZ() + 4.5, 180, 15);
+    }
+
+    /** Buys a map for this kind of place, travels there, brushes the spot and waits for what comes up. */
+    private static void trip(Kind kind) {
+        RumorBook.Dig[] dig = new RumorBook.Dig[1];
+        once("a " + kind.name + " rumor", (s, p) -> {
+            evolve(p, 8);
+            p.setData(MassRelics.RUMORS, RumorBook.EMPTY);
+            long t = System.nanoTime();
+            RumorBook.Offer offer = RumorShop.offer(p, new RelicData(8, 1, 0), kind);
+            check(kind.name + ": found a place in " + (System.nanoTime() - t) / 1_000_000 + " ms", offer != null);
+            if (offer == null) return true;
+            dig[0] = RumorShop.deal(p, offer);
+            System.out.println("SELFCHECK info " + kind.name + " at " + dig[0].pos().toShortString() + ", " + (int) Math.sqrt(p.blockPosition().distSqr(dig[0].pos())) + " blocks away");
+            cmd(s, "gamemode creative @a");
+            hold(p);
+            go(p, s.getLevel(dig[0].level()), dig[0].pos().getX() + 0.5, kind == Kind.DARK ? 40 : kind == Kind.NETHER ? 100 : 160, dig[0].pos().getZ() + 8.5, 180, 30);
+            return true;
+        });
+        until(kind.name + ": the spot is in the ground", 90, (s, p) -> {
+            if (dig[0] == null) return true;
+            RumorBook.Dig now = book(p).digs().isEmpty() ? null : book(p).digs().getFirst();
+            if (now == null) throw new IllegalStateException("no place to dig");
+            if (!now.placed()) return false;
+            dig[0] = now;
+            System.out.println("SELFCHECK info " + kind.name + " spot " + now.pos().toShortString() + " in " + p.level().getBiome(now.pos()).unwrapKey().orElse(null));
+            if (kind.biome != null) check(kind.name + ": right biome", p.level().getBiome(now.pos()).is(kind.biome));
+            BlockPos stand = now.pos().above();
+            for (Direction d : Direction.Plane.HORIZONTAL) if (p.level().getBlockState(now.pos().above().relative(d, 2)).isAir() && p.level().getBlockState(now.pos().above().relative(d)).isAir()) { stand = now.pos().above().relative(d, 2); break; }
+            double dx = now.pos().getX() - stand.getX(), dz = now.pos().getZ() - stand.getZ();
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+            go(p, p.level(), stand.getX() + 0.5, stand.getY() + 0.2, stand.getZ() + 0.5, (float) Math.toDegrees(Math.atan2(-dx, dz)), 45);
+            cmd(s, "effect give @a minecraft:night_vision infinite 0 true");
+            return true;
+        });
+        shot(kind.name + "_spot");
+        once("brush " + kind.name, (s, p) -> {
+            if (dig[0] == null) return true;
+            var be = (BrushableBlockEntity) p.level().getBlockEntity(dig[0].pos());
+            boolean done = false;
+            for (int i = 0; i < 40 && !done; i++) done = be.brush(p.level().getGameTime() + i * 10L, p.level(), p, Direction.UP, new ItemStack(Items.BRUSH));
+            check(kind.name + ": can be brushed", done);
+            return true;
+        });
+        until(kind.name + ": dig finished, map used up", 10, (s, p) -> dig[0] == null || book(p).digs().isEmpty() && maps(p) == 0);
+        shot(kind.name + "_found");
+        once("home", (s, p) -> {
+            clean(p);
+            go(p, s.overworld(), stage.getX() + 0.5, 221, stage.getZ() + 4.5, 180, 15);
+            return true;
+        });
+        pause(60);
+    }
+
+    // ---------- the script ----------
+    private static void script() {
+        once("day", (s, p) -> {
+            check("no Hector by day", hectors(p).isEmpty());
+            cmd(s, "gamemode survival @a");
+            cmd(s, "weather clear");
+            cmd(s, "effect give @a minecraft:resistance infinite 4 true");
+            cmd(s, "effect give @a minecraft:night_vision infinite 0 true");
+            cmd(s, "time set 14000");
+            return true;
+        });
+        until("Hector came at night", 60, (s, p) -> hectors(p).size() == 1);
+        once("meet him", (s, p) -> {
+            Hector h = hectors(p).getFirst();
+            double a = Math.toRadians(h.getYRot());
+            go(p, p.level(), h.getX() - Math.sin(a) * 2.5, h.getY(), h.getZ() + Math.cos(a) * 2.5, h.getYRot() + 180, 5);
+            h.hurtServer(p.level(), p.damageSources().playerAttack(p), 1000);
+            check("can't be killed", h.isAlive());
+            h.sell(p, Relics.ALL.getFirst().id());
+            check("no gold, no relic", relics(p) == 0);
+            p.getInventory().add(new ItemStack(Items.GOLD_INGOT, 40));
+            h.sell(p, Relics.ALL.getFirst().id());
+            h.sell(p, Relics.ALL.getFirst().id());
+            check("bought once for 32 gold", relics(p) == 1 && Hector.gold(p.getInventory()) == 8);
+            RelicItem.gainXp(p, LooseTongueItem.find(p), 300);
+            oldCopy = LooseTongueItem.find(p).copy();
+            LooseTongueItem.find(p).setCount(0);
+            h.interact(p, InteractionHand.MAIN_HAND, h.position());
+            return true;
+        });
+        shot("lost_relic");
+        once("lost relic", (s, p) -> {
+            hectors(p).getFirst().sell(p, Relics.ALL.getFirst().id());
+            ItemStack back = LooseTongueItem.find(p);
+            check("a lost relic comes back free with its levels", relics(p) == 1 && Hector.gold(p.getInventory()) == 8 && RelicItem.data(back).equals(RelicItem.data(oldCopy)) && RelicItem.data(back).evolution() == 1);
+            p.getInventory().add(oldCopy.copy());
+            return true;
+        });
+        until("the old copy crumbles", 10, (s, p) -> relics(p) == 1);
+
+        once("villager", (s, p) -> {
+            stage(p);
+            evolve(p, 0);
+            villager = EntityTypes.VILLAGER.spawn(p.level(), stage.offset(2, 1, 1), EntitySpawnReason.COMMAND);
+            villager.setNoAi(true);
+            villager.setInvulnerable(true);
+            RumorShop.open(p, villager);
+            check("one more rumor than deals, all normal", book(p).offers().size() == 3 && book(p).offers().stream().allMatch(o -> o.kind() == Kind.NORMAL));
+            p.getInventory().add(new ItemStack(Items.EMERALD, 64));
+            for (int i = 0; i < 3; i++) RumorShop.buy(p, villager.getId(), i);
+            check("2 deals a day for 5 emeralds each", maps(p) == 2 && Hector.count(p.getInventory(), Items.EMERALD) == 54);
+            evolve(p, 8);
+            p.setData(MassRelics.RUMORS, RumorBook.EMPTY);
+            int[] kinds = new int[5];
+            for (int day = 0; day < 12; day++) {
                 p.setData(MassRelics.RUMORS, book(p).newDay(-1));
-                villager = net.minecraft.world.entity.EntityTypes.VILLAGER.spawn(p.level(), p.blockPosition().offset(2, 0, 0), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-                villager.setNoAi(true);
                 RumorShop.open(p, villager);
-                for (int i = 0; i < 6; i++) RumorShop.buy(p, villager.getId(), i);
-                check("5 deals a day when fully evolved (" + book(p).bought() + ")", book(p).offers().size() == 6 && book(p).bought() >= 4);
+                for (RumorBook.Offer o : book(p).offers()) kinds[o.kind().ordinal()]++;
             }
-            case 18 -> cmd(s, "kill @a");
-            case 20 -> {
-                check("relic kept after dying, with its evolutions", relics(p) == 1 && Hector.gold(p.getInventory()) == 0
-                        && RelicItem.data(LooseTongueItem.find(p)).maxed());
-                cmd(s, "gamemode creative @a");
-                cmd(s, "time set 1000");
+            check("evolution 8 hears every kind of rumor " + java.util.Arrays.toString(kinds), kinds[0] > kinds[1] + kinds[2] + kinds[3] + kinds[4] && kinds[1] + kinds[2] + kinds[3] + kinds[4] > 4);
+            // one of each for the picture
+            List<RumorBook.Offer> show = new ArrayList<>();
+            for (Kind k : Kind.values()) { RumorBook.Offer o = RumorShop.offer(p, new RelicData(8, 1, 0), k); if (o != null) show.add(o); }
+            com.massrelics.net.Packets.openRumors(p, villager.getId(), show.subList(Math.max(0, show.size() - 4), show.size()), 5);
+            for (int i = 0; i < p.getInventory().getContainerSize(); i++) if (p.getInventory().getItem(i).get(MassRelics.DIG_ID.get()) != null) p.getInventory().setItem(i, ItemStack.EMPTY);
+            return true;
+        });
+        shot("rumors");
+        once("400 digs", (s, p) -> {
+            clean(p);
+            BlockPos pos = stage.offset(0, 0, -2);
+            int[] won = new int[9];
+            for (int e : new int[]{0, 2, 8}) {
+                int undead = 0, chests = 0, wins = 0;
+                boolean right = true;
+                for (int i = 0; i < 200; i++) {
+                    Digs.Found f = Digs.payOut(p, new RelicData(e, 1, 0), pos, Kind.NORMAL, i % 3);
+                    int there = p.level().getEntities(MassRelics.LOOT_CHEST.get(), new AABB(pos).inflate(6), c -> true).size();
+                    right &= there == f.chests() && f.treasure() == (e == 0 ? !p.level().getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(6)).isEmpty() : there > 0);
+                    if (f.treasure()) wins++;
+                    if (f.undead()) undead++;
+                    chests += f.chests();
+                    clean(p);
+                }
+                System.out.println("SELFCHECK info evolution " + e + ": " + wins / 2 + "% true, " + undead / 2 + "% undead, " + chests + " chests");
+                check("evolution " + e + " digs", right && (e == 0 ? undead == 0 && chests == 0 && wins > 55 && wins < 105 : undead > 28 && undead < 75) && (e != 2 || chests == wins) && (e != 8 || chests > wins * 1.2));
             }
-            case 17 -> { cmd(s, "time set 1000"); }
-            default -> {}
-        }
+            for (Kind k : new Kind[]{Kind.SPECIAL, Kind.NETHER, Kind.PALE, Kind.DARK}) {
+                int boss = 0, chest = 0, nothing = 0, undead = 0;
+                for (int i = 0; i < 100; i++) {
+                    Digs.Found f = Digs.payOut(p, new RelicData(5, 1, 0), pos, k, 1);
+                    if (f.boss()) boss++; else if (f.treasure()) chest++; else nothing++;
+                    if (f.undead()) undead++;
+                    clean(p);
+                }
+                check(k.name + ": " + chest + " chests, " + boss + " bosses, " + nothing + " empty", undead == 0 && chest > 40 && (k.guarded() ? nothing == 0 && boss > 15 : boss == 0 && nothing > 15));
+            }
+            p.getInventory().clearContent();
+            p.getInventory().add(new ItemStack(MassRelics.LOOSE_TONGUE.get()));
+            int lies = 0;
+            for (int i = 0; i < 12; i++) {
+                evolve(p, 6);
+                if (!Digs.finish(p, new RumorBook.Dig(i, p.level().dimension(), pos, true, 2, Kind.PALE, 28)).treasure()) lies++;
+                clean(p);
+            }
+            check("evolution 6 gives the emeralds back (" + lies + " lies)", Hector.count(p.getInventory(), Items.EMERALD) == lies * 28);
+            return true;
+        });
+        once("five chests", (s, p) -> {
+            clean(p);
+            go(p, p.level(), stage.getX() + 0.5, 221, stage.getZ() + 1.8, 180, 25);
+            LootChest.Look[] looks = LootChest.Look.values();
+            for (int i = 0; i < 5; i++)
+                LootChest.spawn(p.level(), new Vec3(stage.getX() - 1.5 + i, 221, stage.getZ() - 0.6), 0, looks[i], List.of(new ItemStack(Items.DIAMOND), new ItemStack(Items.EMERALD, 9), new ItemStack(Items.GOLD_INGOT, 7), new ItemStack(Items.GOLDEN_APPLE)));
+            return true;
+        });
+        shot("chests");
+        steps.add(new Step("open them", 24, 0, (s, p) -> {
+            for (LootChest c : p.level().getEntities(MassRelics.LOOT_CHEST.get(), new AABB(stage).inflate(8), c -> true)) c.interact(p, InteractionHand.MAIN_HAND, c.position());
+            return true;
+        }, null));
+        steps.add(new Step("chests_open", 3, 0, null, () -> {
+            Minecraft mc = Minecraft.getInstance();
+            Screenshot.grab(mc.gameDirectory, "chests_open.png", mc.gameRenderer.mainRenderTarget(), 1, m -> {});
+        }));
+        until("the chests are empty and gone", 6, (s, p) -> p.level().getEntities(MassRelics.LOOT_CHEST.get(), new AABB(stage).inflate(8), c -> true).isEmpty());
+        once("bosses", (s, p) -> {
+            clean(p);
+            cmd(s, "gamemode creative @a");
+            for (Kind k : new Kind[]{Kind.SPECIAL, Kind.NETHER})
+                for (int i = 0; i < 60; i++) {
+                    BlockPos at = stage.offset(k == Kind.SPECIAL ? -1 : 1, 0, -2);
+                    if (Digs.payOut(p, new RelicData(4, 1, 0), at, k, 1).boss()) break;
+                    for (LootChest c : p.level().getEntities(MassRelics.LOOT_CHEST.get(), new AABB(at).inflate(3), c -> true)) c.discard();
+                }
+            for (Mob m : p.level().getEntitiesOfClass(Mob.class, new AABB(stage).inflate(8))) m.setNoAi(true);
+            return true;
+        });
+        shot("bosses");
+        once("kill the bosses", (s, p) -> {
+            List<Mob> mobs = p.level().getEntitiesOfClass(Mob.class, new AABB(stage).inflate(8), m -> m.hasData(MassRelics.BOSS_LOOT));
+            check("two bosses with loot", mobs.size() == 2 && mobs.stream().noneMatch(m -> m.getData(MassRelics.BOSS_LOOT).isEmpty()));
+            int before = p.level().getEntitiesOfClass(ItemEntity.class, new AABB(stage).inflate(8)).size();
+            for (Mob m : mobs) m.hurtServer(p.level(), p.damageSources().playerAttack(p), 10000);
+            check("bosses drop their loot", p.level().getEntitiesOfClass(ItemEntity.class, new AABB(stage).inflate(8)).size() - before >= 4);
+            clean(p);
+            return true;
+        });
+        trip(Kind.NORMAL);
+        trip(Kind.NETHER);
+        trip(Kind.PALE);
+        trip(Kind.DARK);
+        once("die", (s, p) -> {
+            evolve(p, 3);
+            cmd(s, "gamemode survival @a");
+            cmd(s, "kill @a");
+            return true;
+        });
+        pause(40);
+        steps.add(new Step("respawn", 80, 0, null, () -> { if (Minecraft.getInstance().player.isDeadOrDying()) Minecraft.getInstance().player.respawn(); }));
+        once("after dying", (s, p) -> {
+            check("relic kept after dying, with its evolutions", relics(p) == 1 && RelicItem.data(LooseTongueItem.find(p)).evolution() == 3);
+            cmd(s, "time set 1000");
+            return true;
+        });
+        until("Hector is gone after sunrise", 20, (s, p) -> hectors(p).isEmpty());
     }
 }

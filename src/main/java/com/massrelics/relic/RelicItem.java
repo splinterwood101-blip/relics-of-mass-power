@@ -3,9 +3,12 @@ package com.massrelics.relic;
 import com.massrelics.MassRelics;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -29,6 +32,7 @@ public class RelicItem extends Item {
         if (old.maxed()) return;
         RelicData now = old.plus(amount);
         stack.set(MassRelics.RELIC_DATA.get(), now);
+        RelicCopies.remember(player, stack);
         if (now.evolution() > old.evolution()) {
             player.sendSystemMessage(Component.translatable("relic.massrelics.evolved", stack.getHoverName(), now.evolution()).withStyle(ChatFormatting.GOLD));
             player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.7f, 1.1f);
@@ -50,6 +54,13 @@ public class RelicItem extends Item {
 
     /** The relic's own stats and the powers it has evolved, for its tooltip. */
     protected void stats(RelicData d, Consumer<Component> out) {}
+
+    @Override
+    public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {
+        if (!(entity instanceof ServerPlayer p) || p.tickCount % 20 != 0) return;
+        if (RelicCopies.old(level.getServer(), stack)) RelicCopies.crumble(p, stack);
+        else RelicCopies.remember(p, stack);
+    }
 
     @Override public boolean isFoil(ItemStack stack) { return data(stack).maxed() || super.isFoil(stack); }
 

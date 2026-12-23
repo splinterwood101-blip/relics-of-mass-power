@@ -14,6 +14,7 @@ import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlers
 public class ClientSetup {
     public ClientSetup(IEventBus bus) {
         bus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(MassRelics.HECTOR.get(), HectorRenderer::new));
+        bus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(MassRelics.LOOT_CHEST.get(), LootChestRenderer::new));
         bus.addListener((RegisterClientPayloadHandlersEvent e) -> e.register(Packets.OpenCatalog.TYPE, (p, ctx) -> {
             var gui = Minecraft.getInstance().gui;
             if (gui.screen() instanceof CatalogScreen open && open.hector == p.hector()) open.refresh(p.owned());

@@ -2,7 +2,7 @@ package com.massrelics.client;
 
 import com.massrelics.hector.Hector;
 import com.massrelics.net.Packets;
-import com.massrelics.tongue.LooseTongueItem;
+import com.massrelics.tongue.Kind;
 import com.massrelics.tongue.RumorBook;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -32,6 +32,10 @@ public class RumorScreen extends Screen {
         villager = p.villager();
         offers = p.offers();
         dealsLeft = p.dealsLeft();
+    }
+
+    private static int colour(Kind k) {
+        return switch (k) { case NORMAL -> 0xFF6FE07F; case SPECIAL -> 0xFFFFD24A; case NETHER -> 0xFFFF7D52; case PALE -> 0xFFD8DCD4; case DARK -> 0xFF35D3D9; };
     }
 
     void refresh(Packets.OpenRumors p) {
@@ -68,7 +72,7 @@ public class RumorScreen extends Screen {
         for (int i = 0; i < ROWS && i + scroll < offers.size(); i++) {
             int y = top + 27 + i * ROW;
             g.fill(left + 8, y, left + W - 10, y + ROW - 2, DEEP);
-            g.fill(left + 8, y, left + 10, y + ROW - 2, offers.get(i + scroll).sold() ? 0xFF4A504C : DARK_GREEN);
+            g.fill(left + 8, y, left + 10, y + ROW - 2, offers.get(i + scroll).sold() ? 0xFF4A504C : offers.get(i + scroll).kind() == Kind.NORMAL ? DARK_GREEN : colour(offers.get(i + scroll).kind()));
         }
         if (offers.size() > ROWS) {
             int track = ROW * ROWS - 2, bar = track * ROWS / offers.size(), at = (track - bar) * scroll / (offers.size() - ROWS);
@@ -84,7 +88,7 @@ public class RumorScreen extends Screen {
             b.visible = i + scroll < offers.size();
             if (!b.visible) continue;
             RumorBook.Offer o = offers.get(i + scroll);
-            int price = LooseTongueItem.PRICE[o.tier()];
+            int price = o.price();
             b.active = !o.sold() && dealsLeft > 0 && (minecraft.player.hasInfiniteMaterials() || emeralds >= price);
             b.setMessage(o.sold() ? Component.translatable("screen.massrelics.rumors.sold") : Component.literal("   " + price));
         }
@@ -96,9 +100,9 @@ public class RumorScreen extends Screen {
         for (int i = 0; i < ROWS && i + scroll < offers.size(); i++) {
             RumorBook.Offer o = offers.get(i + scroll);
             int y = top + 27 + i * ROW;
-            g.textWithWordWrap(font, Component.translatable("rumor.massrelics." + o.rumor()), left + 16, y + 4, W - 92, o.sold() ? SOFT : TEXT, false);
-            g.text(font, Component.translatable("screen.massrelics.rumors.trip." + o.tier(), Component.translatable("direction.massrelics." + o.direction())),
-                    left + 16, y + 26, o.sold() ? 0xFF6F7872 : 0xFF6FE07F, false);
+            g.textWithWordWrap(font, Component.translatable(o.text()), left + 16, y + 4, W - 92, o.sold() ? SOFT : TEXT, false);
+            g.text(font, Component.translatable("screen.massrelics.rumors." + (o.kind() == Kind.NORMAL ? "trip." + o.tier() : o.kind() == Kind.SPECIAL ? "special." + o.tier() : o.kind().name), Component.translatable("direction.massrelics." + o.direction())),
+                    left + 16, y + 26, o.sold() ? 0xFF6F7872 : colour(o.kind()), false);
             if (!o.sold()) g.item(new ItemStack(Items.EMERALD), left + W - 60, y + 11);
         }
     }

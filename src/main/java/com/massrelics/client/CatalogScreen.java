@@ -73,6 +73,12 @@ public class CatalogScreen extends Screen {
         return minecraft.player.hasInfiniteMaterials() || Hector.gold(minecraft.player.getInventory()) >= Relics.PRICE;
     }
 
+    private boolean carried() {
+        var inv = minecraft.player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).getItem() == picked.item().get()) return true;
+        return false;
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -96,8 +102,9 @@ public class CatalogScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
         boolean have = picked != null && owned.contains(picked.id());
         buy.visible = picked != null;
-        buy.active = !have && affordable();
-        buy.setMessage(have ? Component.translatable("screen.massrelics.owned") : Component.translatable("screen.massrelics.buy", Relics.PRICE));
+        boolean lost = have && !carried();
+        buy.active = lost || !have && affordable();
+        buy.setMessage(lost ? Component.translatable("screen.massrelics.lost") : have ? Component.translatable("screen.massrelics.owned") : Component.translatable("screen.massrelics.buy", Relics.PRICE));
         super.extractRenderState(g, mx, my, pt);
 
         g.text(font, title, left + 10, top + 7, GOLD, true);

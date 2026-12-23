@@ -1,9 +1,11 @@
 package com.massrelics;
 
+import com.massrelics.chest.LootChest;
 import com.massrelics.hector.Hector;
 import com.massrelics.hector.NightVisits;
 import com.massrelics.net.Packets;
 import com.massrelics.relic.RelicItem;
+import com.massrelics.relic.RelicCopies;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicKeeping;
 import com.massrelics.relic.Relics;
@@ -17,6 +19,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -35,6 +38,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 @Mod(MassRelics.ID)
@@ -65,7 +69,17 @@ public class MassRelics {
 
     /** Which dig a rumor map belongs to, so the map can be used up when the dig is done. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Long>> DIG_ID =
-            COMPONENTS.registerComponentType("dig", b -> b.persistent(Codec.LONG));
+            COMPONENTS.registerComponentType("dig", b -> b.persistent(Codec.LONG).networkSynchronized(ByteBufCodecs.VAR_LONG));
+    /** Which copy of a relic this is, so Hector can replace lost ones. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<RelicCopies.Stamp>> STAMP =
+            COMPONENTS.registerComponentType("stamp", b -> b.persistent(RelicCopies.Stamp.CODEC).networkSynchronized(RelicCopies.Stamp.STREAM_CODEC));
+    public static final Supplier<AttachmentType<Map<String, RelicCopies.Entry>>> COPIES = ATTACHMENTS.register("relic_copies",
+            () -> AttachmentType.<Map<String, RelicCopies.Entry>>builder(() -> Map.of()).serialize(Codec.unboundedMap(Codec.STRING, RelicCopies.Entry.CODEC).fieldOf("relics")).build());
+    /** The loot a mini boss is carrying. */
+    public static final Supplier<AttachmentType<List<ItemStack>>> BOSS_LOOT = ATTACHMENTS.register("boss_loot",
+            () -> AttachmentType.<List<ItemStack>>builder(() -> List.of()).serialize(ItemStack.CODEC.listOf().fieldOf("loot")).build());
+    public static final DeferredHolder<EntityType<?>, EntityType<LootChest>> LOOT_CHEST = ENTITIES.registerEntityType("loot_chest", LootChest::new, MobCategory.MISC,
+            b -> b.sized(0.55f, 0.57f).fireImmune().noLootTable().clientTrackingRange(8));
     /** The Loose Tongue: today's rumors, how many deals were made, and the digs still open. */
     public static final Supplier<AttachmentType<RumorBook>> RUMORS = ATTACHMENTS.register("rumors",
             () -> AttachmentType.builder(() -> RumorBook.EMPTY).serialize(RumorBook.CODEC).copyOnDeath().build());
@@ -90,6 +104,7 @@ public class MassRelics {
         NeoForge.EVENT_BUS.addListener(RelicKeeping::respawn);
         NeoForge.EVENT_BUS.addListener(RumorShop::rightClick);
         NeoForge.EVENT_BUS.addListener(Digs::tick);
+        NeoForge.EVENT_BUS.addListener(Digs::bossDrops);
         NeoForge.EVENT_BUS.addListener(MassRelics::commands);
     }
 

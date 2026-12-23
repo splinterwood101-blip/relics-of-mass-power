@@ -21,7 +21,12 @@ public class LooseTongueItem extends RelicItem {
 
     /** short, medium and long trips: emeralds for the map, and how far away the spot is */
     public static final int[] PRICE = {5, 9, 14}, NEAR = {80, 250, 600}, FAR = {200, 500, 1000};
-    public static final int XP_TRUE = 28, XP_LIE = 14;
+    /** A dig's XP by kind of rumor (normal, special, nether, pale, dark). An empty spot gives half. */
+    public static final int[] XP = {28, 42, 50, 50, 60};
+    /** From evolution 3, how often a rumor is about one of the special places. */
+    public static final float SPECIAL_CHANCE = 0.25f;
+    /** From evolution 8, how often there's a second chest, and then a third. */
+    public static final float SECOND_CHEST = 0.4f, THIRD_CHEST = 0.25f;
     /** From evolution 2, how often something undead comes up with the dig. */
     public static final float UNDEAD_CHANCE = 0.25f;
 
@@ -33,7 +38,11 @@ public class LooseTongueItem extends RelicItem {
     public static int lootMin(RelicData d) { return LOOT_MIN[d.evolution()]; }
     public static int lootMax(RelicData d) { return LOOT_MAX[d.evolution()]; }
     public static int tier(RelicData d) { return TIER[d.evolution()]; }
+    public static boolean eye(RelicData d) { return d.evolution() >= 1; }
     public static boolean chests(RelicData d) { return d.evolution() >= 2; }
+    public static boolean refunds(RelicData d) { return d.evolution() >= 6; }
+    public static boolean richer(RelicData d) { return d.evolution() >= 7; }
+    public static boolean moreChests(RelicData d) { return d.evolution() >= 8; }
 
     public static ItemStack find(Player player) {
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
@@ -50,6 +59,6 @@ public class LooseTongueItem extends RelicItem {
         out.accept(Component.translatable("relic.massrelics.loose_tongue.distance", Component.translatable("relic.massrelics.loose_tongue.trip." + tier(d))).withStyle(ChatFormatting.GREEN));
         out.accept(Component.translatable("relic.massrelics.loose_tongue.deals", deals(d)).withStyle(ChatFormatting.GREEN));
         out.accept(Component.translatable("relic.massrelics.loose_tongue.loot", lootMin(d), lootMax(d)).withStyle(ChatFormatting.GREEN));
-        if (chests(d)) out.accept(Component.translatable("relic.massrelics.loose_tongue.power.2").withStyle(ChatFormatting.LIGHT_PURPLE));
+        for (int e = 1; e <= d.evolution(); e++) out.accept(Component.translatable("relic.massrelics.loose_tongue.power." + e).withStyle(ChatFormatting.LIGHT_PURPLE));
     }
 }

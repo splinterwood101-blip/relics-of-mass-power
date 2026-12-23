@@ -12,24 +12,36 @@ import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** What the relic remembers for a player: today's rumors, the deals made today, and the digs that aren't finished. */
 public record RumorBook(long day, List<Offer> offers, int bought, List<Dig> digs) {
-    /** A rumor for sale. direction: eighths of a turn, clockwise from north. */
-    public record Offer(int tier, int direction, int rumor, boolean sold) {
+    /** A rumor for sale. direction: eighths of a turn, clockwise from north. target: only for places that had to be looked up. */
+    public record Offer(Kind kind, int tier, int direction, int rumor, boolean sold, Optional<BlockPos> target) {
         static final Codec<Offer> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Kind.CODEC.optionalFieldOf("kind", Kind.NORMAL).forGetter(Offer::kind),
                 Codec.intRange(0, 2).fieldOf("tier").forGetter(Offer::tier), Codec.intRange(0, 7).fieldOf("direction").forGetter(Offer::direction),
-                Codec.INT.fieldOf("rumor").forGetter(Offer::rumor), Codec.BOOL.fieldOf("sold").forGetter(Offer::sold)).apply(i, Offer::new));
-        public static final StreamCodec<ByteBuf, Offer> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Offer::tier, ByteBufCodecs.VAR_INT, Offer::direction,
-                ByteBufCodecs.VAR_INT, Offer::rumor, ByteBufCodecs.BOOL, Offer::sold, Offer::new);
+                Codec.INT.fieldOf("rumor").forGetter(Offer::rumor), Codec.BOOL.fieldOf("sold").forGetter(Offer::sold),
+                BlockPos.CODEC.optionalFieldOf("target").forGetter(Offer::target)).apply(i, Offer::new));
+        public static final StreamCodec<ByteBuf, Offer> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT.map(k -> Kind.values()[Math.floorMod(k, Kind.values().length)], Kind::ordinal), Offer::kind, ByteBufCodecs.VAR_INT, Offer::tier,
+                ByteBufCodecs.VAR_INT, Offer::direction, ByteBufCodecs.VAR_INT, Offer::rumor, ByteBufCodecs.BOOL, Offer::sold,
+                (k, t, d, r, s) -> new Offer(k, t, d, r, s, Optional.empty()));
+
+        public int price() { return kind.price(tier); }
+        /** Its text in the language file. */
+        public String text() { return "rumor.massrelics." + (kind == Kind.NORMAL ? "" : kind.name + ".") + rumor; }
     }
 
-    /** A map that was bought. The spot itself is only put in the ground (placed) once the player gets close. */
-    public record Dig(long id, ResourceKey<Level> level, BlockPos pos, boolean placed, int tier) {
+    /** A map that was bought. The spot itself is only put in the ground (placed) once the player gets close. paid: the emeralds it cost. */
+    public record Dig(long id, ResourceKey<Level> level, BlockPos pos, boolean placed, int tier, Kind kind, int paid) {
         static final Codec<Dig> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.LONG.fieldOf("id").forGetter(Dig::id), Level.RESOURCE_KEY_CODEC.fieldOf("level").forGetter(Dig::level),
                 BlockPos.CODEC.fieldOf("pos").forGetter(Dig::pos), Codec.BOOL.fieldOf("placed").forGetter(Dig::placed),
-                Codec.intRange(0, 2).fieldOf("tier").forGetter(Dig::tier)).apply(i, Dig::new));
+                Codec.intRange(0, 2).fieldOf("tier").forGetter(Dig::tier), Kind.CODEC.optionalFieldOf("kind", Kind.NORMAL).forGetter(Dig::kind),
+                Codec.INT.optionalFieldOf("paid", 5).forGetter(Dig::paid)).apply(i, Dig::new));
+
+        Dig placedAt(BlockPos spot) { return new Dig(id, level, spot, true, tier, kind, paid); }
     }
 
     public static final RumorBook EMPTY = new RumorBook(-1, List.of(), 0, List.of());
@@ -41,13 +53,17 @@ public record RumorBook(long day, List<Offer> offers, int bought, List<Dig> digs
 
     RumorBook withOffers(List<Offer> now) { return new RumorBook(day, List.copyOf(now), bought, digs); }
 
-    RumorBook sold(int offer, Dig dig) {
+    RumorBook sold(int offer) {
         List<Offer> o = new ArrayList<>(offers);
         Offer was = o.get(offer);
-        o.set(offer, new Offer(was.tier(), was.direction(), was.rumor(), true));
+        o.set(offer, new Offer(was.kind(), was.tier(), was.direction(), was.rumor(), true, was.target()));
+        return new RumorBook(day, List.copyOf(o), bought + 1, digs);
+    }
+
+    RumorBook with(Dig dig) {
         List<Dig> d = new ArrayList<>(digs);
         d.add(dig);
-        return new RumorBook(day, List.copyOf(o), bought + 1, List.copyOf(d));
+        return new RumorBook(day, offers, bought, List.copyOf(d));
     }
 
     /** Swaps a dig for its new state, or takes it out when now is null. */

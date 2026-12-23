@@ -20,7 +20,7 @@ jobs:
       - name: Server start test (also makes the world for the in-game check)
         run: |
           mkdir -p run && echo "eula=true" > run/eula.txt
-          printf 'level-name=check\nlevel-seed=relics\nlevel-type=minecraft\\:flat\ngamemode=creative\nonline-mode=false\n' > run/server.properties
+          printf 'level-name=check\nlevel-seed=relics\ngamemode=creative\nonline-mode=false\n' > run/server.properties
           (sleep 5; for i in $(seq 100); do grep -q "Done (" server.log 2>/dev/null && break; sleep 3; done; sleep 5; echo stop) | (timeout 420 ./gradlew runServer --console=plain > server.log 2>&1 || true)
           grep -E "ERROR|Exception|Caused by" server.log | head -40 || true
           grep -q "Done (" server.log && echo SERVER_STARTED_OK || (tail -80 server.log; exit 1)
@@ -28,8 +28,8 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers > /dev/null
           mkdir -p run/saves && cp -r run/check run/saves/check
-          printf 'onboardAccessibility:false\nskipMultiplayerWarning:true\npauseOnLostFocus:false\ntutorialStep:none\nguiScale:2\nrenderDistance:5\nsimulationDistance:5\nmaxFps:30\nsoundCategory_master:0.0\n' > run/options.txt
-          timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runSelfCheck --console=plain > client.log 2>&1 || true
+          printf 'onboardAccessibility:false\nskipMultiplayerWarning:true\npauseOnLostFocus:false\ntutorialStep:none\nguiScale:2\nrenderDistance:6\nsimulationDistance:5\nmaxFps:30\nsoundCategory_master:0.0\n' > run/options.txt
+          timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runSelfCheck --console=plain > client.log 2>&1 || true
           echo "===== check results ====="; grep SELFCHECK client.log || true
           echo "===== errors ====="; grep -E "ERROR|Exception|Caused by|massrelics" client.log | head -60 || true
           ls run/screenshots || true
