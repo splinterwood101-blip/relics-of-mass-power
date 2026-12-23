@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class SelfCheck {
     private interface Server { boolean run(MinecraftServer s, ServerPlayer p) throws Exception; }
     /** tries: how often a step may answer "not yet" (one second apart) before it counts as failed */
-    private record Step(String name, int wait, int tries, Server server, Runnable client) {}
+    private record Step(String name, int pause, int tries, Server server, Runnable client) {}
 
     private static final List<Step> steps = new ArrayList<>();
     private static final AtomicBoolean busy = new AtomicBoolean();
@@ -88,7 +88,7 @@ public final class SelfCheck {
             return;
         }
         Step step = steps.get(at++);
-        wait = step.wait;
+        wait = step.pause;
         if (step.client != null) { step.client.run(); return; }
         busy.set(true);
         server.execute(() -> {
@@ -233,7 +233,6 @@ public final class SelfCheck {
             evolve(p, 0);
             villager = EntityTypes.VILLAGER.spawn(p.level(), stage.offset(2, 1, 1), EntitySpawnReason.COMMAND);
             villager.setNoAi(true);
-            villager.setInvulnerable(true);
             RumorShop.open(p, villager);
             check("one more rumor than deals, all normal", book(p).offers().size() == 3 && book(p).offers().stream().allMatch(o -> o.kind() == Kind.NORMAL));
             p.getInventory().add(new ItemStack(Items.EMERALD, 64));
