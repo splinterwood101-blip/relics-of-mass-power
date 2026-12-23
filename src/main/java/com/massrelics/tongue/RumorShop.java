@@ -92,8 +92,8 @@ public final class RumorShop {
         RandomSource rnd = level.getRandom();
         double turn = rnd.nextDouble() * Math.PI * 2, off = rnd.nextDouble() * 600;
         int cx = from.getX() + (int) (Math.cos(turn) * off), cz = from.getZ() + (int) (Math.sin(turn) * off), y = kind == Kind.DARK ? -44 : level.getSeaLevel() + 12;
-        for (int r = 96; r <= 4032; r += 96) {
-            int points = Math.max(6, (int) (2 * Math.PI * r / 96));
+        for (int r = 96; r <= 8000; r += r < 4000 ? 96 : 144) { // pale forests are rare
+            int points = Math.max(6, (int) (2 * Math.PI * r / (r < 4000 ? 96 : 144)));
             double start = rnd.nextDouble() * Math.PI * 2;
             for (int i = 0; i < points; i++) {
                 double a = start + i * 2 * Math.PI / points;

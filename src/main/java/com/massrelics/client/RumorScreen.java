@@ -38,6 +38,13 @@ public class RumorScreen extends Screen {
         return switch (k) { case NORMAL -> 0xFF6FE07F; case SPECIAL -> 0xFFFFD24A; case NETHER -> 0xFFFF7D52; case PALE -> 0xFFD8DCD4; case DARK -> 0xFF35D3D9; };
     }
 
+    /** About how far a looked-up place is, rounded to hundreds. */
+    private String away(RumorBook.Offer o) {
+        if (o.target().isEmpty()) return "";
+        double dx = o.target().get().getX() - minecraft.player.getX(), dz = o.target().get().getZ() - minecraft.player.getZ();
+        return Long.toString(Math.max(1, Math.round(Math.sqrt(dx * dx + dz * dz) / 100)) * 100);
+    }
+
     void refresh(Packets.OpenRumors p) {
         offers = p.offers();
         dealsLeft = p.dealsLeft();
@@ -101,7 +108,7 @@ public class RumorScreen extends Screen {
             RumorBook.Offer o = offers.get(i + scroll);
             int y = top + 27 + i * ROW;
             g.textWithWordWrap(font, Component.translatable(o.text()), left + 16, y + 4, W - 92, o.sold() ? SOFT : TEXT, false);
-            g.text(font, Component.translatable("screen.massrelics.rumors." + (o.kind() == Kind.NORMAL ? "trip." + o.tier() : o.kind() == Kind.SPECIAL ? "special." + o.tier() : o.kind().name), Component.translatable("direction.massrelics." + o.direction())),
+            g.text(font, Component.translatable("screen.massrelics.rumors." + (o.kind() == Kind.NORMAL ? "trip." + o.tier() : o.kind() == Kind.SPECIAL ? "special." + o.tier() : o.kind().name), Component.translatable("direction.massrelics." + o.direction()), away(o)),
                     left + 16, y + 26, o.sold() ? 0xFF6F7872 : colour(o.kind()), false);
             if (!o.sold()) g.item(new ItemStack(Items.EMERALD), left + W - 60, y + 11);
         }

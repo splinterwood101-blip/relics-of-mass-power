@@ -295,6 +295,7 @@ public final class SelfCheck {
             check("evolution 6 gives the emeralds back (" + lies + " lies)", Hector.count(p.getInventory(), Items.EMERALD) == lies * 28);
             return true;
         });
+        pause(260); // lets the chat fade for the picture
         once("five chests", (s, p) -> {
             clean(p);
             go(p, p.level(), stage.getX() + 0.5, 221, stage.getZ() + 1.8, 180, 25);

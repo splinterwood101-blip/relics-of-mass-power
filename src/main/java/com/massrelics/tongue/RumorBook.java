@@ -26,7 +26,7 @@ public record RumorBook(long day, List<Offer> offers, int bought, List<Dig> digs
         public static final StreamCodec<ByteBuf, Offer> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT.map(k -> Kind.values()[Math.floorMod(k, Kind.values().length)], Kind::ordinal), Offer::kind, ByteBufCodecs.VAR_INT, Offer::tier,
                 ByteBufCodecs.VAR_INT, Offer::direction, ByteBufCodecs.VAR_INT, Offer::rumor, ByteBufCodecs.BOOL, Offer::sold,
-                (k, t, d, r, s) -> new Offer(k, t, d, r, s, Optional.empty()));
+                ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Offer::target, Offer::new);
 
         public int price() { return kind.price(tier); }
         /** Its text in the language file. */
