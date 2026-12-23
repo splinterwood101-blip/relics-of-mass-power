@@ -74,9 +74,11 @@ public class LootChest extends Entity {
     @Override
     public void tick() {
         super.tick();
-        applyGravity();
-        move(MoverType.SELF, getDeltaMovement());
-        setDeltaMovement(getDeltaMovement().multiply(0.6, 0.98, 0.6));
+        if (!level().isClientSide()) { // only the server may move it (since 26.3)
+            applyGravity();
+            move(MoverType.SELF, getDeltaMovement());
+            setDeltaMovement(getDeltaMovement().multiply(0.6, 0.98, 0.6));
+        }
         if (!entityData.get(OPEN)) return;
         openTicks++;
         if (!(level() instanceof ServerLevel server)) return;
