@@ -7,6 +7,9 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterSpecialModelRendererEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 
 /** Only loaded on the player's game, never on a server. */
@@ -25,6 +28,12 @@ public class ClientSetup {
             if (gui.screen() instanceof RumorScreen open && open.villager == p.villager()) open.refresh(p);
             else gui.setScreen(new RumorScreen(p));
         }));
+        bus.addListener((EntityRenderersEvent.RegisterRenderers e) -> {
+            e.registerEntityRenderer(MassRelics.ORE_STATUE.get(), StatueRenderer::new);
+            e.registerEntityRenderer(MassRelics.LIVING_STATUE.get(), StatueRenderer::new);
+        });
+        bus.addListener((RegisterSpecialModelRendererEvent e) -> e.register(MassRelics.id("stone_glutton"), StoneGluttonModel.Unbaked.CODEC));
+        bus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.HOTBAR, MassRelics.id("hunger"), HungerHud::draw));
         if (Boolean.getBoolean("massrelics.selfcheck")) SelfCheckHook.start();
     }
 

@@ -20,7 +20,9 @@ public final class Relics {
 
     public static final List<Relic> ALL = List.of(
             new Relic(MassRelics.id("loose_tongue"), MassRelics.LOOSE_TONGUE,
-                    List.of("Villager", "Trading", "Gamble", "Exploring", "Rumor", "Treasure")));
+                    List.of("Villager", "Trading", "Gamble", "Exploring", "Rumor", "Treasure")),
+            new Relic(MassRelics.id("stone_glutton"), MassRelics.STONE_GLUTTON,
+                    List.of("Poison", "Cave", "Greed", "Curse", "Hunger", "Double-edged")));
 
     public static Relic get(Identifier id) {
         for (Relic r : ALL) if (r.id().equals(id)) return r;

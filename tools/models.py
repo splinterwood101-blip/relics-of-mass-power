@@ -103,3 +103,45 @@ def item(src, out, turn_round=False):
     json.dump({'model': {'type': 'minecraft:model', 'model': f'massrelics:item/{out}'}}, open(f'{R}/items/{out}.json', 'w'), indent=1)
     open(f'{R}/textures/item/{out}.png', 'wb').write(base64.b64decode(m['textures'][0]['source'].split(',')[1]))
 item('loose_tongue', 'loose_tongue', turn_round=True)
+
+# ---------- the Stone Glutton: a moving model in the hand, still models in the inventory ----------
+rig('blockbench/stone_glutton.bbmodel', 'StoneGluttonRig', 'stone_glutton')
+def glutton():
+    m = json.load(open('blockbench/stone_glutton.bbmodel'))
+    R = 'src/main/resources/assets/massrelics'
+    UP = 4.5  # lifts it to the middle of the item, so it turns around its own centre
+    for name, tex in (('stone_glutton', 1), ('stone_glutton_awake', 2)):
+        png = base64.b64decode(m['textures'][tex]['source'].split(',')[1])
+        for kind in ('item', 'entity'): open(f'{R}/textures/{kind}/{name}.png', 'wb').write(png)
+        bone = {}
+        def walk(n, g):
+            if isinstance(n, str): bone[n] = g
+            else:
+                for c in n['children']: walk(c, n['uuid'])
+        for n in m['outliner']: walk(n, None)
+        opened = next(a for a in m['animations'] if a['name'] == 'open')['animators']
+        origin = {g['uuid']: g['origin'] for g in m['groups']}
+        els = []
+        for e in m['elements']:
+            a, b = list(e['from']), list(e['to'])
+            el = {}
+            g = bone[e['uuid']]
+            if tex == 2 and g:  # awake: the last frame of "open"
+                last = {k['channel']: [float(k['data_points'][0][q]) for q in 'xyz'] for k in sorted(opened[g]['keyframes'], key=lambda k: k['time'])}
+                p = last['position']
+                a, b = [a[i] + p[i] for i in range(3)], [b[i] + p[i] for i in range(3)]
+                o = [origin[g][i] + p[i] for i in range(3)]
+                el['rotation'] = {'angle': last['rotation'][0], 'axis': 'x', 'origin': [o[0] + 8, o[1] + UP, o[2] + 8]}
+            el['from'], el['to'] = [a[0] + 8, a[1] + UP, a[2] + 8], [b[0] + 8, b[1] + UP, b[2] + 8]
+            el['faces'] = {k: {'uv': [v / 4 for v in d['uv']], 'texture': '#0'} for k, d in e['faces'].items()}
+            els.append(el)
+        third = {'rotation': [0, 0, 0], 'translation': [0, -1, 0], 'scale': [1, 1, 1]}
+        first = {'rotation': [0, 0, 0], 'translation': [0, 3.5, 0], 'scale': [1, 1, 1]}
+        display = {'gui': {'rotation': [25, 215, 0], 'translation': [0, 0, 0], 'scale': [1.15, 1.15, 1.15]}, 'ground': {'translation': [0, 2, 0], 'scale': [0.6, 0.6, 0.6]},
+                   'fixed': {'rotation': [0, 0, 0], 'scale': [1, 1, 1]}, 'thirdperson_righthand': third, 'thirdperson_lefthand': third, 'firstperson_righthand': first, 'firstperson_lefthand': first}
+        json.dump({'textures': {'0': f'massrelics:item/{name}', 'particle': f'massrelics:item/{name}'}, 'gui_light': 'side', 'display': display, 'elements': els}, open(f'{R}/models/item/{name}.json', 'w'), indent=1)
+    still = {'type': 'minecraft:condition', 'property': 'minecraft:custom_model_data', 'index': 0,
+             'on_true': {'type': 'minecraft:model', 'model': 'massrelics:item/stone_glutton_awake'}, 'on_false': {'type': 'minecraft:model', 'model': 'massrelics:item/stone_glutton'}}
+    json.dump({'model': {'type': 'minecraft:select', 'property': 'minecraft:display_context', 'cases': [{'when': ['gui', 'ground', 'fixed', 'on_shelf'], 'model': still}],
+                         'fallback': {'type': 'minecraft:special', 'base': 'massrelics:item/stone_glutton', 'model': {'type': 'massrelics:stone_glutton'}}}}, open(f'{R}/items/stone_glutton.json', 'w'), indent=1)
+glutton()

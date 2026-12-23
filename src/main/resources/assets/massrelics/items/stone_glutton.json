@@ -1,0 +1,36 @@
+{
+ "model": {
+  "type": "minecraft:select",
+  "property": "minecraft:display_context",
+  "cases": [
+   {
+    "when": [
+     "gui",
+     "ground",
+     "fixed",
+     "on_shelf"
+    ],
+    "model": {
+     "type": "minecraft:condition",
+     "property": "minecraft:custom_model_data",
+     "index": 0,
+     "on_true": {
+      "type": "minecraft:model",
+      "model": "massrelics:item/stone_glutton_awake"
+     },
+     "on_false": {
+      "type": "minecraft:model",
+      "model": "massrelics:item/stone_glutton"
+     }
+    }
+   }
+  ],
+  "fallback": {
+   "type": "minecraft:special",
+   "base": "massrelics:item/stone_glutton",
+   "model": {
+    "type": "massrelics:stone_glutton"
+   }
+  }
+ }
+}

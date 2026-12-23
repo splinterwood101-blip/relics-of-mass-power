@@ -2,6 +2,12 @@ package com.massrelics.dev;
 
 import com.massrelics.MassRelics;
 import com.massrelics.chest.LootChest;
+import com.massrelics.glutton.Glutton;
+import com.massrelics.glutton.Hunger;
+import com.massrelics.glutton.LivingStatue;
+import com.massrelics.glutton.Ore;
+import com.massrelics.glutton.OreStatue;
+import com.massrelics.glutton.StoneGluttonItem;
 import com.massrelics.hector.Hector;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicItem;
@@ -189,6 +195,169 @@ public final class SelfCheck {
         pause(60);
     }
 
+    // ---------- the Stone Glutton ----------
+    private static BlockPos room;
+    private static ItemStack glut(ServerPlayer p) { return StoneGluttonItem.find(p); }
+    private static List<OreStatue> statues(ServerPlayer p) { return p.level().getEntitiesOfClass(OreStatue.class, new AABB(room).inflate(20), x -> true); }
+    private static Mob mob(ServerPlayer p, net.minecraft.world.entity.EntityType<? extends Mob> t, int x, int z, EntitySpawnReason why) {
+        Mob m = t.spawn(p.level(), room.offset(x, 1, z), why);
+        m.setNoAi(true);
+        m.setYBodyRot(0);
+        return m;
+    }
+    private static void slay(ServerPlayer p, Mob m) { m.hurtServer(p.level(), p.damageSources().playerAttack(p), 10000); }
+    private static void wake(ServerPlayer p, int evolution) {
+        glut(p).set(MassRelics.RELIC_DATA.get(), new RelicData(evolution, 1, 0));
+        Glutton.set(p, Hunger.NONE);
+        glut(p).getItem().use(p.level(), p, InteractionHand.MAIN_HAND);
+    }
+    private static void camera(net.minecraft.client.CameraType type) { steps.add(new Step("camera", 5, 0, null, () -> Minecraft.getInstance().options.setCameraType(type))); }
+
+    private static void glutton() {
+        once("glutton outside", (s, p) -> {
+            for (int e = 0; e <= 8; e++) {
+                java.util.Map<Ore, Integer> n = new java.util.TreeMap<>();
+                for (int i = 0; i < 1000; i++) n.merge(Ore.roll(p.getRandom(), e, false, 0), 1, Integer::sum);
+                System.out.println("SELFCHECK info ores at evolution " + e + " per 1000: " + n);
+            }
+            java.util.Map<Ore, Integer> n = new java.util.TreeMap<>();
+            for (int i = 0; i < 1000; i++) n.merge(Ore.roll(p.getRandom(), 8, false, 8), 1, Integer::sum);
+            System.out.println("SELFCHECK info ores with 8 extra greedy souls: " + n);
+            clean(p);
+            cmd(s, "gamemode survival @a");
+            cmd(s, "difficulty normal");
+            cmd(s, "effect clear @a minecraft:night_vision");
+            p.getInventory().clearContent();
+            p.getInventory().add(new ItemStack(MassRelics.LOOSE_TONGUE.get()));
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(MassRelics.STONE_GLUTTON.get()));
+            p.getInventory().add(new ItemStack(MassRelics.LOOSE_TONGUE.get()));
+            wake(p, 0);
+            check("glutton: doesn't wake outside", !Glutton.state(p).awake());
+            room = new BlockPos(p.getBlockX(), -20, p.getBlockZ());
+            for (BlockPos b : BlockPos.betweenClosed(room.offset(-13, -1, -13), room.offset(13, 8, 13))) p.level().setBlock(b, Blocks.DEEPSLATE.defaultBlockState(), 2);
+            for (BlockPos b : BlockPos.betweenClosed(room.offset(-12, 1, -12), room.offset(12, 6, 12))) p.level().setBlock(b, Blocks.AIR.defaultBlockState(), 2);
+            go(p, p.level(), room.getX() + 0.5, room.getY() + 1, room.getZ() + 4.5, 180, 12);
+            return true;
+        });
+        shot("glutton_asleep");
+        once("glutton wakes", (s, p) -> {
+            cmd(s, "effect give @a minecraft:night_vision infinite 0 true");
+            clean(p);
+            wake(p, 0);
+            check("glutton: wakes in a cave with 2:00 and 6 souls", Glutton.state(p).awake() && Glutton.state(p).need() == 6 && Glutton.state(p).ticks() > 2300);
+            glut(p).getItem().use(p.level(), p, InteractionHand.MAIN_HAND);
+            check("glutton: can't be turned off early", Glutton.state(p).awake());
+            net.minecraft.world.entity.EntityType<?>[] t = {EntityTypes.ZOMBIE, EntityTypes.CREEPER, EntityTypes.SPIDER, EntityTypes.SKELETON, EntityTypes.ENDERMAN};
+            for (int i = 0; i < 5; i++) mob(p, (net.minecraft.world.entity.EntityType<? extends Mob>) t[i], i * 2 - 4, -2, EntitySpawnReason.NATURAL);
+            return true;
+        });
+        shot("glutton_mobs");
+        once("feed", (s, p) -> {
+            for (Mob m : p.level().getEntitiesOfClass(Mob.class, new AABB(room).inflate(14))) slay(p, m);
+            return true;
+        });
+        steps.add(new Step("glutton_statues", 18, 0, null, () -> {}));
+        steps.add(new Step("glutton_statues", 3, 0, null, () -> {
+            Minecraft mc = Minecraft.getInstance();
+            Screenshot.grab(mc.gameDirectory, "glutton_statues.png", mc.gameRenderer.mainRenderTarget(), 1, m -> {});
+        }));
+        once("statues", (s, p) -> {
+            check("glutton: 5 mobs, 5 ore statues, 5 of 6 souls (" + statues(p).stream().map(x -> x.ore() + " x" + x.pieces()).toList() + ")", statues(p).size() == 5 && Glutton.state(p).fed() == 5
+                    && statues(p).stream().allMatch(x -> x.ore() == Ore.COAL || x.ore() == Ore.COPPER));
+            check("glutton: xp from souls", RelicItem.data(glut(p)).xp() + RelicItem.data(glut(p)).level() * 100 > 100);
+            ItemStack relic = p.getMainHandItem().copy();
+            OreStatue one = statues(p).getFirst();
+            int pieces = one.pieces();
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WOODEN_SWORD));
+            one.hurtServer(p.level(), p.damageSources().playerAttack(p), 1);
+            check("glutton: a sword can't mine a statue", one.pieces() == pieces);
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+            one.tickCount += 20;
+            one.hurtServer(p.level(), p.damageSources().playerAttack(p), 1);
+            check("glutton: a pickaxe breaks off ore", one.pieces() == pieces - 1 && !p.level().getEntitiesOfClass(ItemEntity.class, one.getBoundingBox().inflate(3), x -> x.getItem().getItem() == Items.COAL || x.getItem().getItem() == Items.RAW_COPPER).isEmpty());
+            p.setItemInHand(InteractionHand.MAIN_HAND, relic);
+            slay(p, mob(p, EntityTypes.ZOMBIE, 0, -6, EntitySpawnReason.SPAWNER));
+            check("glutton: spawner mobs feed it but are plain stone", statues(p).stream().filter(x -> x.ore() == Ore.STONE).count() == 1);
+            check("glutton: rests when it's full", Glutton.state(p).phase() == Hunger.RESTING);
+            glut(p).getItem().use(p.level(), p, InteractionHand.MAIN_HAND);
+            check("glutton: can't wake while resting", !Glutton.state(p).awake());
+            return true;
+        });
+        shot("glutton_rests");
+        camera(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+        once("third person", (s, p) -> {
+            for (OreStatue x : statues(p)) x.discard();
+            wake(p, 0);
+            return true;
+        });
+        shot("glutton_third_person");
+        camera(net.minecraft.client.CameraType.FIRST_PERSON);
+        int[] t = new int[2];
+        steps.add(new Step("time inside", 60, 0, (s, p) -> { t[0] = Glutton.state(p).ticks(); return true; }, null));
+        once("time outside", (s, p) -> {
+            t[0] -= Glutton.state(p).ticks();
+            go(p, p.level(), stage.getX() + 0.5, 221, stage.getZ() + 0.5, 180, 12);
+            return true;
+        });
+        steps.add(new Step("time outside", 60, 0, (s, p) -> { t[1] = Glutton.state(p).ticks(); return true; }, null));
+        once("time", (s, p) -> {
+            t[1] -= Glutton.state(p).ticks();
+            check("glutton: twice as fast outside (" + t[0] + " and " + t[1] + ")", t[1] > t[0] * 1.6 && t[1] < t[0] * 2.4);
+            go(p, p.level(), room.getX() + 0.5, room.getY() + 1, room.getZ() + 4.5, 180, 12);
+            // evolution 4 has the venom, the glow, the calling and the stone gaze
+            wake(p, 4);
+            Mob z = mob(p, EntityTypes.HUSK, 0, 2, EntitySpawnReason.NATURAL), far = mob(p, EntityTypes.CREEPER, 10, -10, EntitySpawnReason.NATURAL);
+            far.hurtServer(p.level(), p.damageSources().playerAttack(p), 1);
+            z.hurtServer(p.level(), p.damageSources().playerAttack(p), 1);
+            check("glutton: venom, also on undead", far.hasEffect(net.minecraft.world.effect.MobEffects.POISON) && z.hasEffect(net.minecraft.world.effect.MobEffects.WITHER));
+            return true;
+        });
+        until("glutton: mobs glow", 5, (s, p) -> p.level().getEntitiesOfClass(Mob.class, new AABB(room).inflate(14), m -> m.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING)).size() >= 1);
+        until("glutton: a mob close to you turns to stone", 15, (s, p) -> !statues(p).isEmpty());
+        until("glutton: it calls mobs", 15, (s, p) -> p.level().getEntitiesOfClass(Mob.class, new AABB(room).inflate(14)).size() >= 2);
+        once("living statue", (s, p) -> {
+            clean(p);
+            cmd(s, "gamemode creative @a");
+            for (int i = 0; i < 3; i++) {
+                Mob m = mob(p, i == 0 ? EntityTypes.ZOMBIE : i == 1 ? EntityTypes.CREEPER : EntityTypes.SPIDER, i * 2 - 2, -2, EntitySpawnReason.NATURAL);
+                LivingStatue.spawn(p.level(), m, 1, i == 0 ? Ore.DIAMOND : i == 1 ? Ore.GOLD : Ore.EMERALD, 4, null);
+                m.discard();
+            }
+            OreStatue.spawn(p.level(), new Vec3(room.getX() + 5.5, room.getY() + 1, room.getZ() - 1.5), 0, EntityTypes.MANNEQUIN, 1, Ore.REDSTONE, 4);
+            OreStatue.spawn(p.level(), new Vec3(room.getX() - 4.5, room.getY() + 1, room.getZ() - 1.5), 0, EntityTypes.WITHER_SKELETON, 1, Ore.DEBRIS, 1);
+            return true;
+        });
+        shot("glutton_living");
+        once("kill a living statue", (s, p) -> {
+            LivingStatue l = p.level().getEntitiesOfClass(LivingStatue.class, new AABB(room).inflate(14), x -> x.ore() == Ore.DIAMOND).getFirst();
+            slay(p, l);
+            int n = p.level().getEntitiesOfClass(ItemEntity.class, new AABB(room).inflate(14), x -> x.getItem().getItem() == Items.DIAMOND).stream().mapToInt(x -> x.getItem().getCount()).sum();
+            check("glutton: a living diamond statue drops diamonds (" + n + ")", n >= 4);
+            clean(p);
+            cmd(s, "gamemode survival @a");
+            cmd(s, "effect give @a minecraft:resistance infinite 4 true");
+            wake(p, 8);
+            for (int i = 0; i < 18; i++) {
+                Glutton.set(p, new Hunger(Hunger.AWAKE, 1000, Glutton.state(p).fed(), 16, true));
+                slay(p, mob(p, EntityTypes.ZOMBIE, 0, -4, EntitySpawnReason.NATURAL));
+            }
+            check("glutton: greedy after 16 souls (" + Glutton.state(p).fed() + ", " + Glutton.state(p).ticks() + ")", Glutton.state(p).full() && Glutton.state(p).fed() == 18 && Glutton.state(p).ticks() == 1200);
+            glut(p).getItem().use(p.level(), p, InteractionHand.MAIN_HAND);
+            check("glutton: a full one can be put to sleep", Glutton.state(p).phase() == Hunger.RESTING);
+            clean(p);
+            wake(p, 2);
+            Glutton.set(p, new Hunger(Hunger.AWAKE, 30, 1, 8, false));
+            return true;
+        });
+        until("glutton: time's up, the player is a statue", 8, (s, p) -> !p.isAlive() && statues(p).stream().anyMatch(x -> x.shape().equals("minecraft:mannequin")));
+        shot("glutton_death");
+        steps.add(new Step("respawn", 80, 0, null, () -> { if (Minecraft.getInstance().player.isDeadOrDying()) Minecraft.getInstance().player.respawn(); }));
+        once("after the statue", (s, p) -> {
+            check("glutton: relics kept, and it rests", !glut(p).isEmpty() && !LooseTongueItem.find(p).isEmpty() && Glutton.state(p).phase() == Hunger.RESTING);
+            return true;
+        });
+    }
+
     // ---------- the script ----------
     private static void script() {
         once("day", (s, p) -> {
@@ -353,11 +522,11 @@ public final class SelfCheck {
         });
         trip(Kind.NORMAL);
         trip(Kind.NETHER);
-        trip(Kind.NETHER);
-        trip(Kind.NETHER);
         trip(Kind.PALE);
         trip(Kind.DARK);
+        glutton();
         once("die", (s, p) -> {
+            cmd(s, "clear @a massrelics:stone_glutton");
             evolve(p, 3);
             cmd(s, "gamemode survival @a");
             cmd(s, "kill @a");

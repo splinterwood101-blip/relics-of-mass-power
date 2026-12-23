@@ -1,6 +1,12 @@
 package com.massrelics;
 
 import com.massrelics.chest.LootChest;
+import com.massrelics.glutton.Glutton;
+import com.massrelics.glutton.Hunger;
+import com.massrelics.glutton.LivingStatue;
+import com.massrelics.glutton.Mouth;
+import com.massrelics.glutton.OreStatue;
+import com.massrelics.glutton.StoneGluttonItem;
 import com.massrelics.hector.Hector;
 import com.massrelics.hector.NightVisits;
 import com.massrelics.net.Packets;
@@ -89,6 +95,18 @@ public class MassRelics {
 
     public static final DeferredItem<LooseTongueItem> LOOSE_TONGUE = ITEMS.registerItem("loose_tongue", LooseTongueItem::new);
 
+    /** The Stone Glutton: its animations on the item, its countdown on the player, and how far a mob has turned to stone. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Mouth>> MOUTH =
+            COMPONENTS.registerComponentType("mouth", b -> b.persistent(Mouth.CODEC).networkSynchronized(Mouth.STREAM_CODEC));
+    public static final Supplier<AttachmentType<Hunger>> HUNGER = ATTACHMENTS.register("hunger",
+            () -> AttachmentType.builder(() -> Hunger.NONE).serialize(Hunger.CODEC).copyOnDeath().sync((holder, to) -> holder == to, Hunger.STREAM_CODEC).build());
+    public static final Supplier<AttachmentType<Integer>> TURNING = ATTACHMENTS.register("turning", () -> AttachmentType.builder(() -> 0).build());
+    public static final DeferredHolder<EntityType<?>, EntityType<OreStatue>> ORE_STATUE = ENTITIES.registerEntityType("ore_statue", OreStatue::new, MobCategory.MISC,
+            b -> b.sized(0.6f, 1.95f).fireImmune().noLootTable().clientTrackingRange(8));
+    public static final DeferredHolder<EntityType<?>, EntityType<LivingStatue>> LIVING_STATUE = ENTITIES.registerEntityType("living_statue", LivingStatue::new, MobCategory.MONSTER,
+            b -> b.sized(0.6f, 1.95f).fireImmune().noLootTable().clientTrackingRange(8));
+    public static final DeferredItem<StoneGluttonItem> STONE_GLUTTON = ITEMS.registerItem("stone_glutton", StoneGluttonItem::new);
+
     static final Supplier<CreativeModeTab> TAB = TABS.register("relics", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.massrelics"))
             .icon(() -> LOOSE_TONGUE.get().getDefaultInstance())
@@ -108,6 +126,10 @@ public class MassRelics {
         NeoForge.EVENT_BUS.addListener(RumorShop::rightClick);
         NeoForge.EVENT_BUS.addListener(Digs::tick);
         NeoForge.EVENT_BUS.addListener(Digs::bossDrops);
+        bus.addListener((EntityAttributeCreationEvent e) -> e.put(LIVING_STATUE.get(), LivingStatue.attributes().build()));
+        NeoForge.EVENT_BUS.addListener(Glutton::tick);
+        NeoForge.EVENT_BUS.addListener(Glutton::death);
+        NeoForge.EVENT_BUS.addListener(Glutton::hit);
         NeoForge.EVENT_BUS.addListener(MassRelics::commands);
     }
 
@@ -129,7 +151,8 @@ public class MassRelics {
 
     /**
      * For testing, needs cheats. /massrelics forget: Hector forgets what you've bought. /massrelics xp 100: gives the relic
-     * in your hand XP. /massrelics newday: new rumors and deals. /massrelics map pale: a free map of that kind.
+     * in your hand XP. /massrelics newday: new rumors and deals, and the Stone Glutton
+     * stops resting. /massrelics map pale: a free map of that kind.
      */
     private static void commands(RegisterCommandsEvent e) {
         e.getDispatcher().register(Commands.literal(ID).requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -141,6 +164,7 @@ public class MassRelics {
                 .then(Commands.literal("newday").executes(c -> {
                     var p = c.getSource().getPlayerOrException();
                     p.setData(RUMORS, p.getData(RUMORS).newDay(-1));
+                    if (p.getData(HUNGER).phase() == Hunger.RESTING) p.setData(HUNGER, Hunger.NONE);
                     c.getSource().sendSuccess(() -> Component.translatable("commands.massrelics.newday"), false);
                     return 1;
                 }))
