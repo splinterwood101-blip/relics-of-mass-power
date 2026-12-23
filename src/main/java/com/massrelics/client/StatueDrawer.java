@@ -51,7 +51,9 @@ final class StatueDrawer {
     static EntityRenderState extract(Entity statue, Statue look, float yaw, float pt) {
         Entity model = MODELS.computeIfAbsent(statue, s -> {
             EntityType<?> type = Statue.type(look.shape());
-            return type == null ? null : type.create(s.level(), EntitySpawnReason.LOAD);
+            Entity m = type == null ? null : type.create(s.level(), EntitySpawnReason.LOAD);
+            if (m != null) m.setId(-1 - s.getId()); // it's never in the world, but the game wants a number before drawing it
+            return m;
         });
         if (model == null) return null;
         model.snapTo(statue.position(), yaw, 0);
