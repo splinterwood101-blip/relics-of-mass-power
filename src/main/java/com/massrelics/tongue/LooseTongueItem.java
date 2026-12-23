@@ -23,8 +23,10 @@ public class LooseTongueItem extends RelicItem {
     public static final int[] PRICE = {5, 9, 14}, NEAR = {80, 250, 600}, FAR = {200, 500, 1000};
     /** A dig's XP by kind of rumor (normal, special, nether, pale, dark). An empty spot gives half. */
     public static final int[] XP = {28, 42, 50, 50, 60};
-    /** From evolution 3, how often a rumor is about one of the special places. */
-    public static final float SPECIAL_CHANCE = 0.25f;
+    /** By evolution, how often a rumor is about one of the special places. */
+    private static final float[] SPECIAL_CHANCE = {0, 0, 0, 0.25f, 0.3f, 0.4f, 0.4f, 0.4f, 0.4f};
+    /** How many rumors each villager has in a day. */
+    public static final int RUMORS_MIN = 2, RUMORS_MAX = 4;
     /** From evolution 8, how often there's a second chest, and then a third. */
     public static final float SECOND_CHEST = 0.4f, THIRD_CHEST = 0.25f;
     /** From evolution 2, how often something undead comes up with the dig. */
@@ -37,6 +39,7 @@ public class LooseTongueItem extends RelicItem {
     public static int deals(RelicData d) { return DEALS[d.evolution()]; }
     public static int lootMin(RelicData d) { return LOOT_MIN[d.evolution()]; }
     public static int lootMax(RelicData d) { return LOOT_MAX[d.evolution()]; }
+    public static float specialChance(RelicData d) { return SPECIAL_CHANCE[d.evolution()]; }
     public static int tier(RelicData d) { return TIER[d.evolution()]; }
     public static boolean eye(RelicData d) { return d.evolution() >= 1; }
     public static boolean chests(RelicData d) { return d.evolution() >= 2; }

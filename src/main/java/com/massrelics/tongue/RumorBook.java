@@ -5,17 +5,21 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
-/** What the relic remembers for a player: today's rumors, the deals made today, and the digs that aren't finished. */
-public record RumorBook(long day, List<Offer> offers, int bought, List<Dig> digs) {
+/** What the relic remembers for a player: what each villager is saying today, the deals made today, and the digs that aren't finished. */
+public record RumorBook(long day, Map<UUID, List<Offer>> villagers, int bought, List<Dig> digs) {
     /** A rumor for sale. direction: eighths of a turn, clockwise from north. target: only for places that had to be looked up. */
     public record Offer(Kind kind, int tier, int direction, int rumor, boolean sold, Optional<BlockPos> target) {
         static final Codec<Offer> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -44,26 +48,34 @@ public record RumorBook(long day, List<Offer> offers, int bought, List<Dig> digs
         Dig placedAt(BlockPos spot) { return new Dig(id, level, spot, true, tier, kind, paid); }
     }
 
-    public static final RumorBook EMPTY = new RumorBook(-1, List.of(), 0, List.of());
+    public static final RumorBook EMPTY = new RumorBook(-1, Map.of(), 0, List.of());
     public static final MapCodec<RumorBook> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
-            Codec.LONG.fieldOf("day").forGetter(RumorBook::day), Offer.CODEC.listOf().fieldOf("offers").forGetter(RumorBook::offers),
+            Codec.LONG.fieldOf("day").forGetter(RumorBook::day),
+            Codec.unboundedMap(UUIDUtil.STRING_CODEC, Offer.CODEC.listOf()).optionalFieldOf("villagers", Map.of()).forGetter(RumorBook::villagers),
             Codec.INT.fieldOf("bought").forGetter(RumorBook::bought), Dig.CODEC.listOf().fieldOf("digs").forGetter(RumorBook::digs)).apply(i, RumorBook::new));
 
-    public RumorBook newDay(long day) { return new RumorBook(day, List.of(), 0, digs); }
+    public RumorBook newDay(long day) { return new RumorBook(day, Map.of(), 0, digs); }
 
-    RumorBook withOffers(List<Offer> now) { return new RumorBook(day, List.copyOf(now), bought, digs); }
+    public List<Offer> offers(UUID villager) { return villagers.getOrDefault(villager, List.of()); }
 
-    RumorBook sold(int offer) {
-        List<Offer> o = new ArrayList<>(offers);
+    RumorBook withOffers(UUID villager, List<Offer> now) {
+        Map<UUID, List<Offer>> all = new HashMap<>(villagers);
+        all.put(villager, List.copyOf(now));
+        return new RumorBook(day, Map.copyOf(all), bought, digs);
+    }
+
+    RumorBook sold(UUID villager, int offer) {
+        List<Offer> o = new ArrayList<>(offers(villager));
         Offer was = o.get(offer);
         o.set(offer, new Offer(was.kind(), was.tier(), was.direction(), was.rumor(), true, was.target()));
-        return new RumorBook(day, List.copyOf(o), bought + 1, digs);
+        RumorBook now = withOffers(villager, o);
+        return new RumorBook(day, now.villagers, bought + 1, digs);
     }
 
     RumorBook with(Dig dig) {
         List<Dig> d = new ArrayList<>(digs);
         d.add(dig);
-        return new RumorBook(day, offers, bought, List.copyOf(d));
+        return new RumorBook(day, villagers, bought, List.copyOf(d));
     }
 
     /** Swaps a dig for its new state, or takes it out when now is null. */
@@ -71,6 +83,6 @@ public record RumorBook(long day, List<Offer> offers, int bought, List<Dig> digs
         List<Dig> d = new ArrayList<>(digs);
         int i = d.indexOf(old);
         if (i >= 0) { if (now == null) d.remove(i); else d.set(i, now); }
-        return new RumorBook(day, offers, bought, List.copyOf(d));
+        return new RumorBook(day, villagers, bought, List.copyOf(d));
     }
 }

@@ -115,5 +115,6 @@
   "rumor.massrelics.dark.0": "“Shhh. Walk softly down there.”",
   "rumor.massrelics.dark.1": "“Whatever you do, don't make a sound.”",
   "rumor.massrelics.dark.2": "“Something down there is blind. It isn't deaf.”",
-  "rumor.massrelics.dark.3": "“An old city sleeps there. Don't wake it.”"
+  "rumor.massrelics.dark.3": "“An old city sleeps there. Don't wake it.”",
+  "commands.massrelics.no_place": "There is no such place within 8000 blocks of you"
 }

@@ -119,6 +119,10 @@ public final class Digs {
     /** The nearest cave floor to the X. When it's solid rock all around, a small hollow is made for it. */
     private static BlockPos cave(ServerLevel level, BlockPos near, Kind kind, int height) {
         boolean nether = kind == Kind.NETHER;
+        if (nether) {
+            BlockPos open = openGround(level, near);
+            if (open != null) return open;
+        }
         int low = nether ? 32 : -58, high = nether ? 112 : -6;
         for (int r = 0; r <= 16; r++) {
             BlockPos best = null;
@@ -145,6 +149,57 @@ public final class Digs {
             return p;
         }
         return null;
+    }
+
+    /**
+     * The roomiest place around the X in the Nether, so the Ash Warden can't be fought from a tunnel. If even that is
+     * cramped, the rock around it is cleared to make room.
+     */
+    private static BlockPos openGround(ServerLevel level, BlockPos near) {
+        List<BlockPos> floors = new ArrayList<>();
+        for (int x = -16; x <= 16; x++)
+            for (int z = -16; z <= 16; z++)
+                for (int y = 32; y <= 112; y++) {
+                    BlockPos p = new BlockPos(near.getX() + x, y, near.getZ() + z);
+                    if (free(level, p.above()) && natural(level.getBlockState(p)) && free(level, p.above(2)) && natural(level.getBlockState(p.below()))) floors.add(p);
+                }
+        BlockPos best = null;
+        float most = 0;
+        for (int i = 0; i < 250 && !floors.isEmpty() && most < 0.95f; i++) {
+            BlockPos p = floors.remove(level.getRandom().nextInt(floors.size()));
+            float score = room(level, p);
+            if (score > most) {
+                most = score;
+                best = p;
+            }
+        }
+        if (best == null) return null;
+        if (most < 0.75f)
+            for (BlockPos b : BlockPos.betweenClosed(best.offset(-5, 1, -5), best.offset(5, 5, 5))) {
+                double dx = b.getX() - best.getX(), dz = b.getZ() - best.getZ();
+                if (dx * dx + dz * dz > 27 || !natural(level.getBlockState(b))) continue;
+                boolean dry = true; // never lets lava in
+                for (Direction d : Direction.values()) dry &= level.getFluidState(b.relative(d)).isEmpty();
+                if (dry) level.setBlock(b, Blocks.AIR.defaultBlockState(), 3);
+            }
+        return best;
+    }
+
+    /** From 0 to 1: how much of the space around here is free, and how much of the ground can be walked on. */
+    public static float room(ServerLevel level, BlockPos p) {
+        int cells = 0, air = 0, columns = 0, ground = 0;
+        for (int x = -5; x <= 5; x++)
+            for (int z = -5; z <= 5; z++) {
+                if (x * x + z * z > 27) continue;
+                columns++;
+                for (int y = -1; y <= 1; y++)
+                    if (level.getBlockState(p.offset(x, y, z)).isFaceSturdy(level, p.offset(x, y, z), Direction.UP) && free(level, p.offset(x, y + 1, z))) { ground++; break; }
+                for (int y = 2; y <= 5; y++) {
+                    cells++;
+                    if (free(level, p.offset(x, y, z))) air++;
+                }
+            }
+        return Math.min((float) air / cells, 0.3f + (float) ground / columns);
     }
 
     private static boolean free(ServerLevel level, BlockPos p) {

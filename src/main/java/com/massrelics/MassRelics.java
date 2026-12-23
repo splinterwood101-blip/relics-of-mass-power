@@ -10,11 +10,14 @@ import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicKeeping;
 import com.massrelics.relic.Relics;
 import com.massrelics.tongue.Digs;
+import com.massrelics.tongue.Kind;
 import com.massrelics.tongue.LooseTongueItem;
 import com.massrelics.tongue.RumorBook;
 import com.massrelics.tongue.RumorShop;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.serialization.Codec;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
@@ -108,9 +111,25 @@ public class MassRelics {
         NeoForge.EVENT_BUS.addListener(MassRelics::commands);
     }
 
+    private static LiteralArgumentBuilder<CommandSourceStack> mapCommand() {
+        var map = Commands.literal("map");
+        for (Kind kind : Kind.values())
+            map.then(Commands.literal(kind.name).executes(c -> {
+                var p = c.getSource().getPlayerOrException();
+                RumorBook.Offer offer = p.level().dimensionType().hasSkyLight() ? RumorShop.offer(p, new RelicData(RelicData.MAX_EVOLUTION, 1, 0), kind) : null;
+                if (offer == null) {
+                    c.getSource().sendFailure(Component.translatable("commands.massrelics.no_place"));
+                    return 0;
+                }
+                RumorShop.deal(p, offer);
+                return 1;
+            }));
+        return map;
+    }
+
     /**
      * For testing, needs cheats. /massrelics forget: Hector forgets what you've bought. /massrelics xp 100: gives the relic
-     * in your hand XP. /massrelics newday: new rumors and deals.
+     * in your hand XP. /massrelics newday: new rumors and deals. /massrelics map pale: a free map of that kind.
      */
     private static void commands(RegisterCommandsEvent e) {
         e.getDispatcher().register(Commands.literal(ID).requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -125,6 +144,7 @@ public class MassRelics {
                     c.getSource().sendSuccess(() -> Component.translatable("commands.massrelics.newday"), false);
                     return 1;
                 }))
+                .then(mapCommand())
                 .then(Commands.literal("xp").then(Commands.argument("amount", IntegerArgumentType.integer(1)).executes(c -> {
                     var p = c.getSource().getPlayerOrException();
                     if (!(p.getMainHandItem().getItem() instanceof RelicItem)) {

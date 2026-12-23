@@ -160,6 +160,7 @@ public final class SelfCheck {
             dig[0] = now;
             System.out.println("SELFCHECK info " + kind.name + " spot " + now.pos().toShortString() + " in " + p.level().getBiome(now.pos()).unwrapKey().orElse(null));
             if (kind.biome != null) check(kind.name + ": right biome", p.level().getBiome(now.pos()).is(kind.biome));
+            if (kind == Kind.NETHER) check("nether: an open place (" + Math.round(Digs.room(p.level(), now.pos()) * 100) + "% room)", Digs.room(p.level(), now.pos()) > 0.6f);
             BlockPos stand = now.pos().above();
             for (Direction d : Direction.Plane.HORIZONTAL) if (p.level().getBlockState(now.pos().above().relative(d, 2)).isAir() && p.level().getBlockState(now.pos().above().relative(d)).isAir()) { stand = now.pos().above().relative(d, 2); break; }
             double dx = now.pos().getX() - stand.getX(), dz = now.pos().getZ() - stand.getZ();
@@ -233,20 +234,34 @@ public final class SelfCheck {
             evolve(p, 0);
             villager = EntityTypes.VILLAGER.spawn(p.level(), stage.offset(2, 1, 1), EntitySpawnReason.COMMAND);
             villager.setNoAi(true);
+            Villager other = EntityTypes.VILLAGER.spawn(p.level(), stage.offset(-2, 1, 1), EntitySpawnReason.COMMAND);
+            other.setNoAi(true);
             RumorShop.open(p, villager);
-            check("one more rumor than deals, all normal", book(p).offers().size() == 3 && book(p).offers().stream().allMatch(o -> o.kind() == Kind.NORMAL));
+            RumorShop.open(p, other);
+            List<RumorBook.Offer> one = book(p).offers(villager.getUUID()), two = book(p).offers(other.getUUID());
+            check("each villager has their own 2 to 4 rumors, all normal", !one.equals(two) && one.size() >= 2 && one.size() <= 4 && two.size() >= 2 && two.size() <= 4 && one.stream().allMatch(o -> o.kind() == Kind.NORMAL));
+            RumorShop.open(p, villager);
+            check("a villager keeps their rumors all day", book(p).offers(villager.getUUID()).equals(one));
             p.getInventory().add(new ItemStack(Items.EMERALD, 64));
-            for (int i = 0; i < 3; i++) RumorShop.buy(p, villager.getId(), i);
-            check("2 deals a day for 5 emeralds each", maps(p) == 2 && Hector.count(p.getInventory(), Items.EMERALD) == 54);
+            RumorShop.buy(p, villager.getId(), 0);
+            RumorShop.buy(p, villager.getId(), 0);
+            for (int i = 0; i < 4; i++) RumorShop.buy(p, other.getId(), i);
+            check("2 deals a day over all villagers, 5 emeralds each", maps(p) == 2 && Hector.count(p.getInventory(), Items.EMERALD) == 54);
+            RumorBook.CODEC.codec().encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, book(p)).flatMap(t -> RumorBook.CODEC.codec().parse(net.minecraft.nbt.NbtOps.INSTANCE, t))
+                    .ifSuccess(b -> check("rumors are saved with the world", b.equals(book(p)))).ifError(e -> check("rumors are saved: " + e.message(), false));
             evolve(p, 8);
             p.setData(MassRelics.RUMORS, RumorBook.EMPTY);
             int[] kinds = new int[5];
-            for (int day = 0; day < 12; day++) {
+            long slowest = 0;
+            for (int day = 0; day < 20; day++) {
                 p.setData(MassRelics.RUMORS, book(p).newDay(-1));
+                long t = System.nanoTime();
                 RumorShop.open(p, villager);
-                for (RumorBook.Offer o : book(p).offers()) kinds[o.kind().ordinal()]++;
+                slowest = Math.max(slowest, (System.nanoTime() - t) / 1_000_000);
+                for (RumorBook.Offer o : book(p).offers(villager.getUUID())) kinds[o.kind().ordinal()]++;
             }
-            check("evolution 8 hears every kind of rumor " + java.util.Arrays.toString(kinds), kinds[0] > kinds[1] + kinds[2] + kinds[3] + kinds[4] && kinds[1] + kinds[2] + kinds[3] + kinds[4] > 4);
+            System.out.println("SELFCHECK info slowest shop: " + slowest + " ms");
+            check("evolution 8 hears every kind of rumor " + java.util.Arrays.toString(kinds), kinds[0] > 20 && kinds[1] > 0 && kinds[2] > 0 && kinds[3] + kinds[4] > 0);
             // one of each for the picture
             List<RumorBook.Offer> show = new ArrayList<>();
             for (Kind k : Kind.values()) { RumorBook.Offer o = RumorShop.offer(p, new RelicData(8, 1, 0), k); if (o != null) show.add(o); }
@@ -337,6 +352,8 @@ public final class SelfCheck {
             return true;
         });
         trip(Kind.NORMAL);
+        trip(Kind.NETHER);
+        trip(Kind.NETHER);
         trip(Kind.NETHER);
         trip(Kind.PALE);
         trip(Kind.DARK);

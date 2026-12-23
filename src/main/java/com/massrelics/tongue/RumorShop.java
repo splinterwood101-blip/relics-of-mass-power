@@ -29,13 +29,17 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** The villagers' secret shop: right-click one with the relic to hear rumors and buy the maps that go with them. */
 public final class RumorShop {
     /** How many rumors are written in the language file (rumor.massrelics.0 and up). */
     private static final int RUMORS = 16, KIND_RUMORS = 4;
+    /** Where a search for a rare biome came up empty, so it isn't done again for every rumor. */
+    private static final Map<String, BlockPos> NOTHING_NEAR = new HashMap<>();
 
     public static void rightClick(PlayerInteractEvent.EntityInteract e) {
         if (!(e.getItemStack().getItem() instanceof LooseTongueItem) || !(e.getTarget() instanceof Villager v) || v.isBaby()) return;
@@ -50,28 +54,31 @@ public final class RumorShop {
             return;
         }
         RelicData d = RelicItem.data(LooseTongueItem.find(p));
-        RumorBook book = today(p, d);
+        RumorBook book = today(p, d, v);
         say(v, SoundEvents.VILLAGER_AMBIENT);
-        Packets.openRumors(p, v.getId(), book.offers(), LooseTongueItem.deals(d) - book.bought());
+        Packets.openRumors(p, v.getId(), book.offers(v.getUUID()), LooseTongueItem.deals(d) - book.bought());
     }
 
-    /** New rumors every day. There's always one more than you can buy, so you have to choose. */
-    private static RumorBook today(ServerPlayer p, RelicData d) {
+    /** Every villager hears their own rumors, new ones each day. The deals are the player's own, however many villagers they ask. */
+    private static RumorBook today(ServerPlayer p, RelicData d, Villager v) {
         long day = Math.floorDiv(p.level().getDefaultClockTime(), 24000L);
         RumorBook book = p.getData(MassRelics.RUMORS);
         if (book.day() != day) book = book.newDay(day);
-        List<RumorBook.Offer> offers = new ArrayList<>(book.offers());
-        RandomSource rnd = p.getRandom();
-        while (offers.size() < LooseTongueItem.deals(d) + 1) {
-            Kind kind = Kind.NORMAL;
-            if (rnd.nextFloat() < LooseTongueItem.SPECIAL_CHANCE) {
-                List<Kind> known = Arrays.stream(Kind.values()).filter(k -> k != Kind.NORMAL && d.evolution() >= k.evolution).toList();
-                if (!known.isEmpty()) kind = known.get(rnd.nextInt(known.size()));
+        if (book.offers(v.getUUID()).isEmpty()) {
+            RandomSource rnd = p.getRandom();
+            List<RumorBook.Offer> offers = new ArrayList<>();
+            int count = rnd.nextIntBetweenInclusive(LooseTongueItem.RUMORS_MIN, LooseTongueItem.RUMORS_MAX);
+            while (offers.size() < count) {
+                Kind kind = Kind.NORMAL;
+                if (rnd.nextFloat() < LooseTongueItem.specialChance(d)) {
+                    List<Kind> known = Arrays.stream(Kind.values()).filter(k -> k != Kind.NORMAL && d.evolution() >= k.evolution).toList();
+                    if (!known.isEmpty()) kind = known.get(rnd.nextInt(known.size()));
+                }
+                RumorBook.Offer offer = offer(p, d, kind);
+                if (offer != null && offers.stream().noneMatch(o -> o.text().equals(offer.text()))) offers.add(offer);
             }
-            RumorBook.Offer offer = offer(p, d, kind);
-            if (offer != null && offers.stream().noneMatch(o -> o.text().equals(offer.text()))) offers.add(offer);
+            book = book.withOffers(v.getUUID(), offers);
         }
-        book = book.withOffers(offers);
         p.setData(MassRelics.RUMORS, book);
         return book;
     }
@@ -81,8 +88,14 @@ public final class RumorShop {
         RandomSource rnd = p.getRandom();
         int best = LooseTongueItem.tier(d), tier = rnd.nextFloat() < 0.6f ? best : rnd.nextInt(best + 1), direction = rnd.nextInt(8);
         if (kind.biome == null) return new RumorBook.Offer(kind, tier, direction, rnd.nextInt(kind == Kind.NORMAL ? RUMORS : KIND_RUMORS), false, Optional.empty());
+        String key = p.getUUID() + kind.name + p.level().dimension();
+        BlockPos nothing = NOTHING_NEAR.get(key);
+        if (nothing != null && nothing.distSqr(p.blockPosition()) < 1000 * 1000) return null; // already looked around here
         BlockPos found = findBiome(p.level(), p.blockPosition(), kind);
-        if (found == null) return null;
+        if (found == null) {
+            NOTHING_NEAR.put(key, p.blockPosition());
+            return null;
+        }
         double angle = Math.toDegrees(Math.atan2(found.getX() - p.getX(), p.getZ() - found.getZ()));
         return new RumorBook.Offer(kind, 2, Math.floorMod(Math.round(angle / 45), 8), rnd.nextInt(KIND_RUMORS), false, Optional.of(found));
     }
@@ -110,14 +123,15 @@ public final class RumorShop {
         if (relic.isEmpty() || !p.isAlive() || !(p.level().getEntity(villager) instanceof Villager v) || !v.isAlive() || v.distanceToSqr(p) > 64
                 || !p.level().dimensionType().hasSkyLight()) return;
         RelicData d = RelicItem.data(relic);
-        RumorBook book = today(p, d);
-        if (index < 0 || index >= book.offers().size() || book.offers().get(index).sold() || book.bought() >= LooseTongueItem.deals(d)) return;
-        RumorBook.Offer offer = book.offers().get(index);
+        RumorBook book = today(p, d, v);
+        List<RumorBook.Offer> offers = book.offers(v.getUUID());
+        if (index < 0 || index >= offers.size() || offers.get(index).sold() || book.bought() >= LooseTongueItem.deals(d)) return;
+        RumorBook.Offer offer = offers.get(index);
         if (!p.hasInfiniteMaterials() && !Hector.pay(p.getInventory(), Items.EMERALD, offer.price())) {
             say(v, SoundEvents.VILLAGER_NO);
             return;
         }
-        p.setData(MassRelics.RUMORS, book.sold(index));
+        p.setData(MassRelics.RUMORS, book.sold(v.getUUID(), index));
         deal(p, offer);
         say(v, SoundEvents.VILLAGER_YES);
         open(p, v); // refreshes the open shop
