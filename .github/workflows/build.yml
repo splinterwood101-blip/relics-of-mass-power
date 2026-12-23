@@ -34,9 +34,13 @@ jobs:
           echo "===== errors ====="; grep -E "ERROR|Exception|Caused by|massrelics" client.log | head -60 || true
           ls run/screenshots || true
           grep -q "SELFCHECK done" client.log || tail -60 client.log
-      - uses: actions/upload-artifact@v4
+      - name: Keep the pictures on the screenshots branch
         if: always()
-        with: { name: screenshots, path: run/screenshots, if-no-files-found: ignore }
+        run: |
+          [ -d run/screenshots ] || exit 0
+          cd run/screenshots && git init -q -b screenshots && git add . 
+          git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Pictures from the in-game check"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screenshots
       - uses: actions/upload-artifact@v4
         with: { name: relics-jar, path: build/libs/*.jar }
       - name: Every check passed
