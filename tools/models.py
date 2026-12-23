@@ -136,7 +136,7 @@ def glutton():
             el['faces'] = {k: {'uv': [v / 4 for v in d['uv']], 'texture': '#0'} for k, d in e['faces'].items()}
             els.append(el)
         third = {'rotation': [0, 0, 0], 'translation': [0, -1, 0], 'scale': [1, 1, 1]}
-        first = {'rotation': [0, 0, 0], 'translation': [0, 3.5, 0], 'scale': [1, 1, 1]}
+        first = {'rotation': [0, 28, 0], 'translation': [0, 3, 0], 'scale': [0.55, 0.55, 0.55]}
         display = {'gui': {'rotation': [25, 215, 0], 'translation': [0, 0, 0], 'scale': [1.15, 1.15, 1.15]}, 'ground': {'translation': [0, 2, 0], 'scale': [0.6, 0.6, 0.6]},
                    'fixed': {'rotation': [0, 0, 0], 'scale': [1, 1, 1]}, 'thirdperson_righthand': third, 'thirdperson_lefthand': third, 'firstperson_righthand': first, 'firstperson_lefthand': first}
         json.dump({'textures': {'0': f'massrelics:item/{name}', 'particle': f'massrelics:item/{name}'}, 'gui_light': 'side', 'display': display, 'elements': els}, open(f'{R}/models/item/{name}.json', 'w'), indent=1)
