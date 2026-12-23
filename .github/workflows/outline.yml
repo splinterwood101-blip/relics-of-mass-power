@@ -1,0 +1,16 @@
+name: Class outlines
+on:
+  push:
+    paths: ['tools/outline.txt', '.github/workflows/outline.yml']
+jobs:
+  outline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 25 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          ./gradlew printClasspath --console=plain > cp.txt 2>&1 || (tail -40 cp.txt; exit 1)
+          CP=$(grep '^CP=' cp.txt | cut -c4-)
+          for c in $(cat tools/outline.txt); do echo "#### $c"; javap -protected -cp "$CP" "$c" 2>&1 | grep -v '^Compiled' || true; done
