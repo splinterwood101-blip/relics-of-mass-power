@@ -13,7 +13,9 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.MovingBlockRenderState;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
@@ -36,6 +38,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Quaternionf;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.List;
@@ -76,21 +79,41 @@ final class StatueDrawer {
         ps.popPose();
     }
 
-    /** The ore's picture, repeated 4 by 4 so it isn't stretched over a whole mob. */
-    static Identifier skin(Ore ore, boolean deepslate) {
+    /**
+     * The mob's own skin, painted over with the ore's picture. What is see-through on the mob stays see-through: many models have
+     * extra pieces nobody normally sees, like the flat villager hat brim that is still inside the witch.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static Identifier skin(EntityRenderState model, Ore ore, boolean deepslate) {
         String path = ore.texture(deepslate);
-        return SKINS.computeIfAbsent(path, p -> {
-            Identifier id = MassRelics.id("statue/" + p.substring(p.lastIndexOf('/') + 1, p.length() - 4));
-            try (InputStream in = Minecraft.getInstance().getResourceManager().open(Identifier.withDefaultNamespace(p)); NativeImage one = NativeImage.read(in)) {
+        Identifier mob = null;
+        if (model instanceof LivingEntityRenderState living && Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(model) instanceof LivingEntityRenderer r)
+            mob = r.getTextureLocation(living);
+        Identifier shape = mob;
+        return SKINS.computeIfAbsent(path + " " + mob, key -> {
+            Identifier id = MassRelics.id("statue/" + SKINS.size());
+            try (NativeImage one = read(Identifier.withDefaultNamespace(path)); NativeImage body = shape == null ? null : readOrNull(shape)) {
                 int w = one.getWidth(), h = Math.min(one.getHeight(), w);
-                NativeImage all = new NativeImage(w * 4, h * 4, false);
-                for (int x = 0; x < w * 4; x++) for (int y = 0; y < h * 4; y++) all.setPixel(x, y, one.getPixel(x % w, y % h) | 0xFF000000);
+                int width = body == null ? w * 4 : body.getWidth(), height = body == null ? h * 4 : body.getHeight();
+                NativeImage all = new NativeImage(width, height, false);
+                for (int x = 0; x < width; x++) for (int y = 0; y < height; y++) {
+                    boolean solid = body == null || (body.getPixel(x, y) >>> 24) > 25;
+                    all.setPixel(x, y, solid ? one.getPixel(x % w, y % h) | 0xFF000000 : 0);
+                }
                 Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "ore statue", all));
-            } catch (java.io.IOException e) {
-                return Identifier.withDefaultNamespace(p);
+            } catch (IOException e) {
+                return Identifier.withDefaultNamespace(path);
             }
             return id;
         });
+    }
+
+    private static NativeImage read(Identifier id) throws IOException {
+        try (InputStream in = Minecraft.getInstance().getResourceManager().open(id)) { return NativeImage.read(in); }
+    }
+
+    private static NativeImage readOrNull(Identifier id) {
+        try { return read(id); } catch (IOException e) { return null; } // a downloaded player skin, for example
     }
 
     /** Lets only the mob's body through, in ore. Clothes, eyes, held items, shadows and names are left out. */

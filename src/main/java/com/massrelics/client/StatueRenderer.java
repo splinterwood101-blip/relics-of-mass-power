@@ -45,8 +45,8 @@ public class StatueRenderer<T extends Entity & Statue> extends EntityRenderer<T,
             s.overlay = OverlayTexture.pack(0, l.hurtTime > 0 || l.deathTime > 0);
         }
         s.scale = e.shapeScale();
-        s.skin = StatueDrawer.skin(e.ore(), e.deepslate());
         s.model = StatueDrawer.extract(e, e, s.yaw, pt);
+        s.skin = s.model == null ? null : StatueDrawer.skin(s.model, e.ore(), e.deepslate());
     }
 
     @Override

@@ -328,6 +328,18 @@ public final class SelfCheck {
             return true;
         });
         shot("glutton_living");
+        for (int row = 0; row < 2; row++) { // statues of mobs with odd models
+            int r = row;
+            once("odd statues", (s, p) -> {
+                for (OreStatue x : statues(p)) x.discard();
+                var kinds = r == 0 ? List.of(EntityTypes.WITCH, EntityTypes.ZOMBIE_VILLAGER, EntityTypes.PILLAGER, EntityTypes.DROWNED, EntityTypes.STRAY)
+                        : List.of(EntityTypes.SLIME, EntityTypes.CAVE_SPIDER, EntityTypes.SILVERFISH, EntityTypes.BLAZE, EntityTypes.PIGLIN);
+                for (int i = 0; i < 5; i++) OreStatue.spawn(p.level(), new Vec3(room.getX() - 3.5 + i * 1.6, room.getY() + 1, room.getZ() + 1), 20, kinds.get(i), 1, i % 2 == 0 ? Ore.COPPER : Ore.GOLD, 4);
+                for (LivingStatue x : p.level().getEntitiesOfClass(LivingStatue.class, new AABB(room).inflate(14))) x.snapTo(x.getX(), x.getY(), room.getZ() - 10);
+                return true;
+            });
+            shot("glutton_odd_" + row);
+        }
         once("kill a living statue", (s, p) -> {
             LivingStatue l = p.level().getEntitiesOfClass(LivingStatue.class, new AABB(room).inflate(14), x -> x.ore() == Ore.DIAMOND).getFirst();
             slay(p, l);
