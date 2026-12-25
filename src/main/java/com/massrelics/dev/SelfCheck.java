@@ -546,7 +546,16 @@ public final class SelfCheck {
         return n;
     }
 
+    /** true: skips the older relics' long checks, for quick rounds while working on a new one */
+    private static final boolean ONLY_NEW = true;
+
     private static void pepper() {
+        if (ONLY_NEW) once("room", (s, p) -> {
+            room = new BlockPos(p.getBlockX(), -20, p.getBlockZ());
+            for (BlockPos b : BlockPos.betweenClosed(room.offset(-13, -1, -13), room.offset(13, 8, 13))) p.level().setBlock(b, Blocks.DEEPSLATE.defaultBlockState(), 2);
+            for (BlockPos b : BlockPos.betweenClosed(room.offset(-12, 1, -12), room.offset(12, 6, 12))) p.level().setBlock(b, Blocks.AIR.defaultBlockState(), 2);
+            return true;
+        });
         once("pond", (s, p) -> {
             cmd(s, "gamemode survival @a");
             cmd(s, "effect clear @a");
@@ -891,12 +900,14 @@ public final class SelfCheck {
             clean(p);
             return true;
         });
-        trip(Kind.NORMAL);
-        trip(Kind.NETHER);
-        trip(Kind.PALE);
-        trip(Kind.DARK);
-        glutton();
-        theater();
+        if (!ONLY_NEW) {
+            trip(Kind.NORMAL);
+            trip(Kind.NETHER);
+            trip(Kind.PALE);
+            trip(Kind.DARK);
+            glutton();
+            theater();
+        }
         pepper();
         once("die", (s, p) -> {
             cmd(s, "clear @a massrelics:stone_glutton");

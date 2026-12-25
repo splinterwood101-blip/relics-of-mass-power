@@ -54,7 +54,7 @@ public final class Sneeze {
     private static final class Cold {
         long at = -1000;
         boolean flying, boating, soft, second, air;
-        int rest;
+        int rest, ground;
         double moved;
         Vec3 last = Vec3.ZERO;
         final Map<Mob, int[]> sick = new HashMap<>(); // {ticks left, ticks until it sneezes}
@@ -231,8 +231,9 @@ public final class Sneeze {
         if (!down) c.air = true;
         boolean landed = down && now - c.at > (c.air ? 4 : 30);
         if (c.boating ? boat == null || now - c.at > 200 : landed) c.flying = c.boating = false;
+        c.ground = down ? c.ground + 1 : 0;
         if (landed) {
-            c.soft = false;
+            if (c.ground > 10) c.soft = false; // the fall itself may only be counted after this
             if (c.second) { // the one for in the air wasn't used
                 c.second = false;
                 int left = c.rest - (int) (now - c.at);
@@ -325,6 +326,7 @@ public final class Sneeze {
     public static void fall(LivingFallEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         Cold c = COLDS.get(p);
+        if (Boolean.getBoolean("massrelics.selfcheck")) System.out.println("SELFCHECK info fall " + event.getDistance() + " soft " + (c == null ? "-" : c.soft + " since " + (p.level().getGameTime() - c.at)));
         if (c == null || !c.soft) return;
         event.setCanceled(true);
         p.level().sendParticles(ParticleTypes.CLOUD, p.getX(), p.getY() + 0.1, p.getZ(), 14, 0.4, 0.05, 0.4, 0.03);
