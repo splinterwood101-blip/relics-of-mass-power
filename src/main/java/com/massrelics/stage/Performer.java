@@ -337,7 +337,7 @@ public class Performer extends Mob {
         DamageSource source = damageSources().source(PUNCHLINE, this, owner());
         for (Mob m : level.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(r), m -> hostile(m) && m.distanceToSqr(this) < r * r)) {
             Vec3 away = m.position().subtract(position()).multiply(1, 0, 1).normalize();
-            m.hurtServer(level, source, m instanceof Warden ? damage * 2 : damage);
+            m.hurtServer(level, source, m instanceof Warden ? damage * 3 : damage);
             m.push(away.x * 0.6, 0.35, away.z * 0.6);
             m.needsSync = true;
         }

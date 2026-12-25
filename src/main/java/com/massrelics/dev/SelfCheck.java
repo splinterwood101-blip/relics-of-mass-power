@@ -463,6 +463,7 @@ public final class SelfCheck {
             Vec3 a = c.position(), b = p.position();
             p.getMainHandItem().getItem().use(p.level(), p, InteractionHand.MAIN_HAND);
             check("show: swapped places", p.position().distanceTo(a) < 0.5 && c.position().distanceTo(b) < 0.5);
+            cmd(s, "gamemode creative @a");
             return true;
         });
         until("show: over", 10, (s, p) -> Performer.of(p) == null);
@@ -502,6 +503,7 @@ public final class SelfCheck {
         until("show: warden show over", 14, (s, p) -> Performer.of(p) == null);
         once("warden after", (s, p) -> {
             float hp = mobs(p).isEmpty() ? 0 : mobs(p).getFirst().getHealth();
+            check("show: the player lived through all of it", p.isAlive() && !LooseTongueItem.find(p).isEmpty());
             check("show: the warden is hurt but alive (" + hp + " of 500)", hp > 100 && hp < 460);
             clean(p);
             p.getInventory().setItem(0, ItemStack.EMPTY);
