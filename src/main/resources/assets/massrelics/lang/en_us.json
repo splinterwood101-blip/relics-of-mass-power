@@ -203,5 +203,21 @@
   "relic.massrelics.great_distraction.power.6": "Backup dancers: two more clones, two more blasts",
   "relic.massrelics.great_distraction.power.7": "Encore: it gets up and does it all again",
   "relic.massrelics.great_distraction.power.8": "Grand Finale: fireworks, and double loot",
-  "relic.massrelics.great_distraction.length": "Show: %s, longer with each evolution"
+  "relic.massrelics.great_distraction.length": "Show: %s, longer with each evolution",
+  "item.massrelics.dragon_pepper": "Dragon Pepper",
+  "item.massrelics.dragon_pepper.desc": "Hold to grind pepper under your nose. Let go to sneeze like an ice dragon.",
+  "block.massrelics.sneeze_ice": "Sneeze Ice",
+  "entity.massrelics.ice_shell": "Ice",
+  "death.attack.massrelics.sneeze": "%1$s caught a bad cold",
+  "death.attack.massrelics.sneeze.player": "%1$s caught a bad cold from %2$s",
+  "relic.massrelics.dragon_pepper.charge": "Charge: up to %s seconds, rest: %s",
+  "relic.massrelics.dragon_pepper.power.0": "Snow sneeze: freezes mobs and water and pushes you back",
+  "relic.massrelics.dragon_pepper.power.1": "Soft landing: sneeze at the ground for no fall damage",
+  "relic.massrelics.dragon_pepper.power.2": "Ice road: your boat makes its own ice",
+  "relic.massrelics.dragon_pepper.power.3": "Double sneeze: one more in the air",
+  "relic.massrelics.dragon_pepper.power.4": "Shatter: hit a frozen mob to break it over the others",
+  "relic.massrelics.dragon_pepper.power.5": "Contagious: mobs start sneezing too",
+  "relic.massrelics.dragon_pepper.power.6": "Dragon wings: hold jump after a sneeze to glide",
+  "relic.massrelics.dragon_pepper.power.7": "Blizzard: a full sneeze leaves a snowstorm",
+  "relic.massrelics.dragon_pepper.power.8": "Dragon Sneeze: a giant one that freezes everything ahead"
 }

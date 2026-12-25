@@ -24,7 +24,9 @@ public final class Relics {
             new Relic(MassRelics.id("stone_glutton"), MassRelics.STONE_GLUTTON,
                     List.of("Poison", "Cave", "Greed", "Curse", "Hunger", "Double-edged")),
             new Relic(MassRelics.id("great_distraction"), MassRelics.GREAT_DISTRACTION,
-                    List.of("Sound", "Explosion", "Clone", "Trap", "Theater", "Joke")));
+                    List.of("Sound", "Explosion", "Clone", "Trap", "Theater", "Joke")),
+            new Relic(MassRelics.id("dragon_pepper"), MassRelics.DRAGON_PEPPER,
+                    List.of("Draconic", "Speed", "Power", "Joke", "Sneeze", "Ice")));
 
     public static Relic get(Identifier id) {
         for (Relic r : ALL) if (r.id().equals(id)) return r;

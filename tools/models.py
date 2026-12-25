@@ -31,6 +31,7 @@ def rig(SRC, NAME, texture, RENAME={}):
         for face, d in e['faces'].items():
             u0, v0, u1, v1 = d['uv']
             if u0 == u1 or v0 == v1: continue  # the edge of a flat sheet
+            if face == 'down' and e['from'][1] == e['to'][1]: continue  # a flat sheet is drawn from both sides already
             for (cx, cy, cz), (u, v) in zip(C[face], [(u0, v0), (u0, v1), (u1, v1), (u1, v0)]):
                 p = [e['from' if w == 'f' else 'to'][i] for i, w in enumerate((cx, cy, cz))]
                 r = e.get('rotation') or [0, 0, 0]
@@ -188,3 +189,25 @@ prop('banana_peel', {'o': '6b4a10', 'y': 'f7d62e', 'd': 'd9a91c', 'w': 'fff3b0',
 prop('tomato', {'o': '5e0d0d', 'r': 'd62a22', 'd': 'a81a18', 'l': 'f4695a', 'g': '3f9a2f', 'k': '23611c'}, [
     '................', '................', '.......kk.......', '....kk.kg.kk....', '....kggkggk.....', '...oorgggrroo...', '..orrrrkrrrrdo..', '..orllrrrrrrdo..',
     '..orllrrrrrrdo..', '..orlrrrrrrrdo..', '..orrrrrrrrddo..', '..orrrrrrrrddo..', '...orrrrrdddo...', '....oodddddo....', '......ooooo.....', '................'])
+
+# ---------- the Dragon Pepper: a moving mill in the hand, a still one in the inventory ----------
+rig('blockbench/dragon_pepper.bbmodel', 'DragonPepperRig', 'dragon_pepper')
+def pepper():
+    m = json.load(open('blockbench/dragon_pepper.bbmodel'))
+    R = 'src/main/resources/assets/massrelics'
+    open(f'{R}/textures/item/dragon_pepper.png', 'wb').write(base64.b64decode(m['textures'][0]['source'].split(',')[1]))
+    K, mid = 0.34, (0, 9, 14)
+    at = lambda p: [round((p[i] - mid[i]) * K + 8, 4) for i in range(3)]
+    els = []
+    for e in m['elements']:
+        el = {'from': at(e['from']), 'to': at(e['to']), 'faces': {k: {'uv': [v / 8 for v in d['uv']], 'texture': '#0'} for k, d in e['faces'].items() if d['uv'][0] != d['uv'][2] and d['uv'][1] != d['uv'][3]}}
+        r = e.get('rotation') or [0, 0, 0]
+        for i in range(3):
+            if r[i]: el['rotation'] = {'angle': r[i], 'axis': 'xyz'[i], 'origin': at(e['origin'])}
+        els.append(el)
+    display = {'gui': {'rotation': [28, 222, 0], 'translation': [-0.5, -0.5, 0], 'scale': [0.95, 0.95, 0.95]}, 'ground': {'translation': [0, 2, 0], 'scale': [0.6, 0.6, 0.6]}, 'fixed': {'rotation': [0, 90, 0], 'scale': [0.9, 0.9, 0.9]}}
+    json.dump({'textures': {'0': 'massrelics:item/dragon_pepper', 'particle': 'massrelics:item/dragon_pepper'}, 'gui_light': 'side', 'display': display, 'elements': els}, open(f'{R}/models/item/dragon_pepper.json', 'w'), indent=1)
+    still = {'type': 'minecraft:model', 'model': 'massrelics:item/dragon_pepper'}
+    json.dump({'model': {'type': 'minecraft:select', 'property': 'minecraft:display_context', 'cases': [{'when': ['gui', 'ground', 'fixed', 'on_shelf'], 'model': still}],
+                         'fallback': {'type': 'minecraft:special', 'base': 'massrelics:item/dragon_pepper', 'model': {'type': 'massrelics:dragon_pepper'}}}}, open(f'{R}/items/dragon_pepper.json', 'w'), indent=1)
+pepper()

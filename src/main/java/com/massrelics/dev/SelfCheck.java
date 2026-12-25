@@ -12,6 +12,9 @@ import com.massrelics.hector.Hector;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicItem;
 import com.massrelics.relic.Relics;
+import com.massrelics.sneeze.DragonPepperItem;
+import com.massrelics.sneeze.IceShell;
+import com.massrelics.sneeze.Sneeze;
 import com.massrelics.stage.GreatDistractionItem;
 import com.massrelics.stage.Performer;
 import com.massrelics.tongue.Digs;
@@ -514,6 +517,207 @@ public final class SelfCheck {
     }
     private static void glutOrTell(ServerPlayer p) { p.getMainHandItem().getItem().use(p.level(), p, InteractionHand.MAIN_HAND); }
 
+    // ---------- the Dragon Pepper ----------
+    private static BlockPos pond;
+    private static double from, top;
+    private static ItemStack give(ServerPlayer p, int evolution) {
+        ItemStack relic = new ItemStack(MassRelics.DRAGON_PEPPER.get());
+        relic.set(MassRelics.RELIC_DATA.get(), new RelicData(evolution, 1, 0));
+        p.setItemInHand(InteractionHand.MAIN_HAND, relic);
+        p.getCooldowns().removeCooldown(p.getCooldowns().getCooldownGroup(relic));
+        return relic;
+    }
+    private static void key(boolean use, boolean jump) {
+        steps.add(new Step("keys", 1, 0, null, () -> {
+            Minecraft.getInstance().options.keyUse.setDown(use);
+            Minecraft.getInstance().options.keyJump.setDown(jump);
+        }));
+    }
+    private static void snap(String name, int after) {
+        pause(after);
+        steps.add(new Step(name, 1, 0, null, () -> {
+            Minecraft mc = Minecraft.getInstance();
+            Screenshot.grab(mc.gameDirectory, name + ".png", mc.gameRenderer.mainRenderTarget(), 1, m -> {});
+        }));
+    }
+    private static int ices(ServerPlayer p) {
+        int n = 0;
+        for (BlockPos b : BlockPos.betweenClosed(pond.offset(-4, 0, -90), pond.offset(4, 0, 6))) if (p.level().getBlockState(b).is(MassRelics.SNEEZE_ICE.get())) n++;
+        return n;
+    }
+
+    private static void pepper() {
+        once("pond", (s, p) -> {
+            cmd(s, "gamemode survival @a");
+            cmd(s, "effect clear @a");
+            cmd(s, "time set 6000");
+            cmd(s, "weather clear");
+            pond = new BlockPos(stage.getX() + 40, 220, stage.getZ());
+            go(p, p.level(), pond.getX() + 0.5, 230, pond.getZ() + 0.5, 180, 0);
+            for (BlockPos b : BlockPos.betweenClosed(pond.offset(-6, -1, -90), pond.offset(6, 0, 14))) {
+                boolean water = b.getY() == 220 && Math.abs(b.getX() - pond.getX()) <= 4 && b.getZ() <= pond.getZ() + 4;
+                p.level().setBlock(b, water ? Blocks.WATER.defaultBlockState() : Blocks.SMOOTH_STONE.defaultBlockState(), 2);
+            }
+            go(p, p.level(), pond.getX() + 0.5, 221, pond.getZ() + 7.5, 180, 25);
+            give(p, 0);
+            p.setHealth(20);
+            return true;
+        });
+        pause(40);
+        shot("pepper_hand");
+        key(true, false);
+        snap("pepper_crank", 16);
+        once("cranking", (s, p) -> { check("pepper: holding the key cranks it", p.isUsingItem() && DragonPepperItem.sniff(p.getMainHandItem()).since() > 0); return true; });
+        snap("pepper_choo", 2);
+        until("pepper: held too long, it comes out by itself", 4, (s, p) -> !p.isUsingItem() && DragonPepperItem.sniff(p.getMainHandItem()).sneezed() > 0);
+        key(false, false);
+        once("froze", (s, p) -> {
+            check("pepper: the water froze (" + ices(p) + ")", ices(p) > 5);
+            check("pepper: pushed back (" + (p.getZ() - pond.getZ()) + ")", p.getZ() > pond.getZ() + 9.5);
+            return true;
+        });
+        shot("pepper_ice");
+        camera(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+        once("again", (s, p) -> {
+            go(p, p.level(), pond.getX() + 0.5, 221, pond.getZ() + 9.5, 180, 0);
+            give(p, 4);
+            return true;
+        });
+        pause(20);
+        key(true, false);
+        snap("pepper_nose", 24);
+        key(false, false);
+        snap("pepper_sneeze", 3);
+        camera(net.minecraft.client.CameraType.FIRST_PERSON);
+        pause(40);
+        once("up", (s, p) -> {
+            go(p, p.level(), pond.getX() + 0.5, 221, pond.getZ() + 9.5, 180, 90);
+            top = 0;
+            return true;
+        });
+        pause(20);
+        once("up", (s, p) -> { ItemStack r = give(p, 0); Sneeze.choo(p, r, 20); return true; });
+        for (int i = 0; i < 6; i++) steps.add(new Step("height", 5, 0, (s, p) -> { top = Math.max(top, p.getY() - 221); return true; }, null));
+        pause(30);
+        once("height", (s, p) -> {
+            check("pepper: sneezing at the ground goes up (" + top + ")", top > 5 && top < 14);
+            check("pepper: a hard landing at the start (" + p.getHealth() + ")", p.getHealth() < 20);
+            p.setHealth(20);
+            top = 0;
+            ItemStack r = give(p, 8);
+            Sneeze.choo(p, r, 60);
+            return true;
+        });
+        for (int i = 0; i < 10; i++) steps.add(new Step("height", 5, 0, (s, p) -> { top = Math.max(top, p.getY() - 221); return true; }, null));
+        until("pepper: down again", 12, (s, p) -> p.onGround());
+        once("soft", (s, p) -> {
+            check("pepper: much higher at evolution 8 (" + top + ")", top > 20);
+            check("pepper: a soft landing (" + p.getHealth() + ")", p.getHealth() == 20);
+            return true;
+        });
+        // gliding
+        camera(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+        once("fly", (s, p) -> { go(p, p.level(), pond.getX() + 0.5, 221, pond.getZ() + 9.5, 180, 90); return true; });
+        pause(20);
+        once("fly", (s, p) -> { Sneeze.choo(p, give(p, 6), 50); return true; });
+        pause(20);
+        once("fly", (s, p) -> { go(p, p.level(), p.getX(), p.getY(), p.getZ(), 180, 5); return true; });
+        key(false, true);
+        pause(12);
+        once("fly", (s, p) -> { from = p.getZ(); top = p.getY(); check("pepper: wings out", p.getData(MassRelics.WINGS) == 2); return true; });
+        shot("pepper_wings");
+        once("fly", (s, p) -> {
+            check("pepper: glides (" + (from - p.getZ()) + " ahead, " + (top - p.getY()) + " down)", from - p.getZ() > 15 && top - p.getY() < 12);
+            return true;
+        });
+        key(false, false);
+        camera(net.minecraft.client.CameraType.FIRST_PERSON);
+        // boats
+        once("boat", (s, p) -> {
+            p.stopRiding();
+            for (BlockPos b : BlockPos.betweenClosed(pond.offset(-4, 0, -90), pond.offset(4, 0, 4))) p.level().setBlock(b, Blocks.WATER.defaultBlockState(), 2);
+            go(p, p.level(), pond.getX() + 0.5, 221, pond.getZ() + 6.5, 180, 12);
+            Entity boat = EntityTypes.OAK_BOAT.spawn(p.level(), pond.offset(0, 1, 1), EntitySpawnReason.EVENT);
+            boat.setYRot(180);
+            p.startRiding(boat);
+            give(p, 2);
+            return true;
+        });
+        pause(40);
+        once("boat", (s, p) -> {
+            check("pepper: in a boat", p.getControlledVehicle() != null);
+            from = p.getZ();
+            Sneeze.choo(p, p.getMainHandItem(), 30);
+            return true;
+        });
+        snap("pepper_boat", 14);
+        pause(30);
+        once("boat", (s, p) -> {
+            check("pepper: the boat flies over its own ice (" + (from - p.getZ()) + " blocks, " + ices(p) + " ice, y " + p.getVehicle().getY() + ")", from - p.getZ() > 25 && ices(p) > 80 && p.getVehicle().getY() > 220.9);
+            Entity boat = p.getVehicle();
+            p.stopRiding();
+            boat.discard();
+            return true;
+        });
+        // mobs, back in the cave room
+        once("mobs", (s, p) -> {
+            cmd(s, "effect give @a minecraft:night_vision infinite 0 true");
+            cmd(s, "difficulty normal");
+            go(p, p.level(), room.getX() + 0.5, room.getY() + 1, room.getZ() + 6.5, 180, 8);
+            return true;
+        });
+        pause(30);
+        once("mobs", (s, p) -> {
+            clean(p);
+            p.setHealth(20);
+            int i = 0;
+            for (var t : List.of(EntityTypes.HUSK, EntityTypes.CREEPER, EntityTypes.SKELETON, EntityTypes.SPIDER)) t.spawn(p.level(), room.offset(i++ * 2 - 3, 1, 1), EntitySpawnReason.EVENT).setTarget(p);
+            for (Mob m : mobs(p)) { m.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100); m.setHealth(100); }
+            Sneeze.choo(p, give(p, 5), 45);
+            check("pepper: all four frozen", mobs(p).stream().filter(m -> IceShell.of(m) != null).count() == 4);
+            check("pepper: xp", RelicItem.data(p.getMainHandItem()).xp() > 0);
+            return true;
+        });
+        snap("pepper_frozen", 12);
+        once("shatter", (s, p) -> {
+            check("pepper: frozen mobs do nothing", p.getHealth() == 20);
+            Mob husk = mobs(p).stream().filter(m -> m.getType() == EntityTypes.HUSK).findFirst().orElseThrow();
+            float other = (float) mobs(p).stream().filter(m -> m != husk).mapToDouble(Mob::getHealth).sum(), was = husk.getHealth();
+            husk.hurtServer(p.level(), p.damageSources().playerAttack(p), 1);
+            float now = (float) mobs(p).stream().filter(m -> m != husk).mapToDouble(Mob::getHealth).sum();
+            check("pepper: a hit shatters it (" + was + " to " + husk.getHealth() + ", the others " + other + " to " + now + ")", IceShell.of(husk) == null && husk.getHealth() < was - 5 && now < other);
+            top = husk.getHealth();
+            cmd(s, "gamemode creative @a");
+            return true;
+        });
+        until("pepper: thawed", 12, (s, p) -> mobs(p).stream().allMatch(m -> IceShell.of(m) == null));
+        once("storm", (s, p) -> {
+            check("pepper: thawed mobs can move again", mobs(p).stream().allMatch(m -> m.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED) > 0));
+            clean(p);
+            go(p, p.level(), room.getX() + 0.5, room.getY() + 1, room.getZ() + 9.5, 180, 8);
+            for (int i = 0; i < 5; i++) {
+                Mob m = EntityTypes.HUSK.spawn(p.level(), room.offset(i * 2 - 4, 1, -1), EntitySpawnReason.EVENT);
+                m.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200);
+                m.setHealth(200);
+            }
+            Sneeze.choo(p, give(p, 8), 60);
+            check("pepper: the dragon sneeze freezes everything ahead", mobs(p).stream().allMatch(m -> IceShell.of(m) != null));
+            top = mobs(p).stream().mapToDouble(Mob::getHealth).sum();
+            return true;
+        });
+        snap("pepper_dragon", 6);
+        pause(60);
+        once("blizzard", (s, p) -> {
+            double now = mobs(p).stream().mapToDouble(Mob::getHealth).sum();
+            check("pepper: the blizzard keeps hurting (" + top + " to " + now + ")", now < top - 5);
+            clean(p);
+            go(p, p.level(), pond.getX() + 0.5, 221, pond.getZ() + 9.5, 180, 25);
+            return true;
+        });
+        until("pepper: the ice melts again", 40, (s, p) -> ices(p) == 0);
+        once("done", (s, p) -> { p.getInventory().setItem(p.getInventory().getSelectedSlot(), ItemStack.EMPTY); return true; });
+    }
+
     // ---------- the script ----------
     private static void script() {
         once("day", (s, p) -> {
@@ -682,9 +886,11 @@ public final class SelfCheck {
         trip(Kind.DARK);
         glutton();
         theater();
+        pepper();
         once("die", (s, p) -> {
             cmd(s, "clear @a massrelics:stone_glutton");
             cmd(s, "clear @a massrelics:great_distraction");
+            cmd(s, "clear @a massrelics:dragon_pepper");
             evolve(p, 3);
             cmd(s, "gamemode survival @a");
             cmd(s, "kill @a");

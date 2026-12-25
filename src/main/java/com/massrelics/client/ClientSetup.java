@@ -11,6 +11,9 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterSpecialModelRendererEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+import net.neoforged.neoforge.client.renderstate.RegisterRenderStateModifiersEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 
 /** Only loaded on the player's game, never on a server. */
@@ -40,6 +43,18 @@ public class ClientSetup {
             e.registerEntityRenderer(MassRelics.STAGE_PROP.get(), ThrownItemRenderer::new);
         });
         bus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.HOTBAR, MassRelics.id("show"), ShowHud::draw));
+        bus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(MassRelics.ICE_SHELL.get(), IceShellRenderer::new));
+        bus.addListener((RegisterSpecialModelRendererEvent e) -> e.register(MassRelics.id("dragon_pepper"), DragonPepperModel.Unbaked.CODEC));
+        bus.addListener((RegisterClientExtensionsEvent e) -> e.registerItem(new PepperPose(), MassRelics.DRAGON_PEPPER.get()));
+        bus.addListener((RegisterRenderStateModifiersEvent e) -> e.registerAvatarEntityModifier(IceWings.STATE));
+        bus.addListener((EntityRenderersEvent.AddLayers e) -> {
+            for (var skin : e.getSkins()) {
+                var r = e.getPlayerRenderer(skin);
+                if (r != null) r.addLayer(new IceWings(r));
+            }
+        });
+        bus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.CROSSHAIR, MassRelics.id("sneeze"), SneezeHud::draw));
+        NeoForge.EVENT_BUS.addListener(IceWings::glide);
         if (Boolean.getBoolean("massrelics.selfcheck")) SelfCheckHook.start();
     }
 

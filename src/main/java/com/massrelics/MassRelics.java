@@ -15,6 +15,11 @@ import com.massrelics.relic.RelicCopies;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicKeeping;
 import com.massrelics.relic.Relics;
+import com.massrelics.sneeze.DragonPepperItem;
+import com.massrelics.sneeze.IceShell;
+import com.massrelics.sneeze.Sneeze;
+import com.massrelics.sneeze.SneezeIce;
+import com.massrelics.sneeze.Sniff;
 import com.massrelics.stage.GreatDistractionItem;
 import com.massrelics.stage.Performer;
 import com.massrelics.stage.Show;
@@ -40,12 +45,15 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -61,6 +69,7 @@ public class MassRelics {
     public static Identifier id(String path) { return Identifier.fromNamespaceAndPath(ID, path); }
 
     static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ID);
+    static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(ID);
     static final DeferredRegister.Entities ENTITIES = DeferredRegister.createEntities(ID);
     static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, ID);
     static final DeferredRegister<AttachmentType<?>> ATTACHMENTS = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, ID);
@@ -122,12 +131,22 @@ public class MassRelics {
     public static final DeferredItem<Item> BANANA_PEEL = ITEMS.registerSimpleItem("banana_peel"), TOMATO = ITEMS.registerSimpleItem("tomato");
     public static final DeferredItem<GreatDistractionItem> GREAT_DISTRACTION = ITEMS.registerItem("great_distraction", GreatDistractionItem::new);
 
+    /** The Dragon Pepper: its animations on the item, its ice, frozen mobs, and the player's wings (0: none, 1: folded, 2: gliding). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Sniff>> SNIFF = COMPONENTS.registerComponentType("sniff", b -> b.networkSynchronized(Sniff.STREAM_CODEC));
+    public static final DeferredBlock<SneezeIce> SNEEZE_ICE = BLOCKS.registerBlock("sneeze_ice", SneezeIce::new,
+            () -> BlockBehaviour.Properties.ofFullCopy(Blocks.FROSTED_ICE).friction(0.989f).noLootTable());
+    public static final DeferredHolder<EntityType<?>, EntityType<IceShell>> ICE_SHELL = ENTITIES.registerEntityType("ice_shell", IceShell::new, MobCategory.MISC,
+            b -> b.sized(1, 2).fireImmune().noSave().noLootTable().clientTrackingRange(6).updateInterval(1));
+    public static final Supplier<AttachmentType<Integer>> WINGS = ATTACHMENTS.register("wings", () -> AttachmentType.builder(() -> 0).sync(ByteBufCodecs.VAR_INT).build());
+    public static final DeferredItem<DragonPepperItem> DRAGON_PEPPER = ITEMS.registerItem("dragon_pepper", DragonPepperItem::new);
+
     static final Supplier<CreativeModeTab> TAB = TABS.register("relics", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.massrelics"))
             .icon(() -> LOOSE_TONGUE.get().getDefaultInstance())
             .displayItems((p, out) -> Relics.ALL.forEach(r -> out.accept(r.item().get()))).build());
 
     public MassRelics(IEventBus bus) {
+        BLOCKS.register(bus);
         ITEMS.register(bus);
         ENTITIES.register(bus);
         COMPONENTS.register(bus);
@@ -149,6 +168,9 @@ public class MassRelics {
         NeoForge.EVENT_BUS.addListener(GreatDistractionItem::tick);
         NeoForge.EVENT_BUS.addListener(Performer::noTargets);
         NeoForge.EVENT_BUS.addListener(Performer::loot);
+        NeoForge.EVENT_BUS.addListener(Sneeze::tick);
+        NeoForge.EVENT_BUS.addListener(Sneeze::damage);
+        NeoForge.EVENT_BUS.addListener(Sneeze::fall);
         NeoForge.EVENT_BUS.addListener(MassRelics::commands);
     }
 
