@@ -53,7 +53,7 @@ public final class Sneeze {
     /** What the server remembers about a player who uses the pepper. Nothing here needs to be saved. */
     private static final class Cold {
         long at = -1000;
-        boolean flying, boating, soft, second;
+        boolean flying, boating, soft, second, air;
         int rest;
         double moved;
         Vec3 last = Vec3.ZERO;
@@ -94,6 +94,7 @@ public final class Sneeze {
         p.clearFire();
         c.soft = e >= 1 && look.y < -0.35;
         c.flying = true;
+        c.air = !p.onGround();
         c.at = level.getGameTime();
         c.last = p.position();
         if (e >= 6 && !c.boating) p.setData(MassRelics.WINGS, 1);
@@ -225,7 +226,10 @@ public final class Sneeze {
         }
         c.last = boat != null ? boat.position() : p.position();
 
-        boolean landed = now - c.at > 4 && (p.onGround() || p.isInWater() || p.isPassenger());
+        // with some lag the player is still on the ground for a moment after the sneeze: that isn't landing yet
+        boolean down = p.onGround() || p.isInWater() || p.isPassenger();
+        if (!down) c.air = true;
+        boolean landed = down && now - c.at > (c.air ? 4 : 30);
         if (c.boating ? boat == null || now - c.at > 200 : landed) c.flying = c.boating = false;
         if (landed) {
             c.soft = false;
