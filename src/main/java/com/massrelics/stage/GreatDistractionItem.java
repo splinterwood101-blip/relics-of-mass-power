@@ -117,6 +117,7 @@ public class GreatDistractionItem extends RelicItem {
     @Override
     protected void stats(RelicData d, Consumer<Component> out) {
         out.accept(Component.translatable("relic.massrelics.great_distraction.blast", Performer.baseDamage(d.evolution())).withStyle(ChatFormatting.AQUA));
+        out.accept(Component.translatable("relic.massrelics.great_distraction.length", Glutton.clock(Performer.length(d.evolution()))).withStyle(ChatFormatting.AQUA));
         for (int e = 0; e <= d.evolution(); e++) out.accept(Component.translatable("relic.massrelics.great_distraction.power." + e).withStyle(ChatFormatting.LIGHT_PURPLE));
     }
 }

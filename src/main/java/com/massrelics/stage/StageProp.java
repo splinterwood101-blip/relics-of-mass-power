@@ -22,7 +22,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Things that fly around during a show: banana peels that wait on the floor for a mob, and tomatoes from the crowd. */
 public class StageProp extends ThrowableItemProjectile {
-    private static final int PEEL_TICKS = 300;
+    private static final int PEEL_TICKS = 460;
 
     public StageProp(EntityType<? extends StageProp> type, Level level) { super(type, level); }
 

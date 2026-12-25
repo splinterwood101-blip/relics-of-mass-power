@@ -466,19 +466,21 @@ public final class SelfCheck {
             cmd(s, "gamemode creative @a");
             return true;
         });
-        until("show: over", 10, (s, p) -> Performer.of(p) == null);
+        until("show: over", 20, (s, p) -> Performer.of(p) == null);
         once("everything", (s, p) -> {
             clean(p);
             cmd(s, "gamemode creative @a");
             audience(p, 2);
             show(p, 8);
+            long ticks = p.getData(MassRelics.SHOW).ends() - p.level().getGameTime();
+            check("show: 22 seconds at evolution 8 (" + ticks + ")", ticks == 440);
             check("show: two backup dancers", Performer.of(p).backups().size() == 2);
             return true;
         });
         pause(130);
         shot("show_everything");
         once("tomatoes", (s, p) -> { check("show: tomatoes (" + Performer.of(p).tomatoes() + ")", Performer.of(p).tomatoes() > 2); return true; });
-        until("show: an encore", 10, (s, p) -> Performer.of(p) != null && Performer.of(p).act() == 1);
+        until("show: an encore", 30, (s, p) -> Performer.of(p) != null && Performer.of(p).act() == 1);
         pause(6);
         steps.add(new Step("show_finale", 2, 0, null, () -> {
             Minecraft mc = Minecraft.getInstance();
@@ -489,7 +491,7 @@ public final class SelfCheck {
             check("show: three blasts beat a crowd of 12", mobs(p).size() <= 3);
             return true;
         });
-        until("show: the encore ends too", 20, (s, p) -> Performer.of(p) == null);
+        until("show: the encore ends too", 35, (s, p) -> Performer.of(p) == null);
         once("warden", (s, p) -> {
             clean(p);
             cmd(s, "gamemode survival @a");
@@ -500,7 +502,7 @@ public final class SelfCheck {
         });
         until("show: the warden goes for the clone", 5, (s, p) -> mobs(p).getFirst().getTarget() instanceof Performer);
         shot("show_warden");
-        until("show: warden show over", 14, (s, p) -> Performer.of(p) == null);
+        until("show: warden show over", 25, (s, p) -> Performer.of(p) == null);
         once("warden after", (s, p) -> {
             float hp = mobs(p).isEmpty() ? 0 : mobs(p).getFirst().getHealth();
             check("show: the player lived through all of it", p.isAlive() && !LooseTongueItem.find(p).isEmpty());

@@ -50,8 +50,8 @@ import java.util.WeakHashMap;
 /** The clone on stage. It runs the whole show: the jokes, the crowd, the tomatoes and the blast. It's never saved with the world. */
 public class Performer extends Mob {
     public static final ResourceKey<DamageType> PUNCHLINE = ResourceKey.create(Registries.DAMAGE_TYPE, MassRelics.id("punchline"));
-    /** The show, in ticks: 10 seconds, and before an encore it lies on the floor for a moment. */
-    public static final int LENGTH = 200, DOWN = 40;
+    /** Before an encore it lies on the floor for a moment. */
+    public static final int DOWN = 40;
     public static final int TALKING = 0, PUNCHLINE_POSE = 1, DANCING = 2, LYING = 3, FUSE = 4;
     private static final int JOKES = 14, WARDEN_CROWD = 10;
     private static final byte FIREWORKS = 101;
@@ -77,6 +77,10 @@ public class Performer extends Mob {
 
     public Performer(EntityType<? extends Performer> type, Level level) { super(type, level); }
 
+    /** How long a show lasts, in ticks: 10 seconds, and 1.5 more for every evolution (22 at the last one). */
+    public static int length(int evolution) { return 200 + 30 * evolution; }
+    private int length() { return length(evolution); }
+
     // ---------- setting up ----------
     static void start(ServerPlayer p, Vec3 at, int evolution) {
         ServerLevel level = p.level();
@@ -94,7 +98,7 @@ public class Performer extends Mob {
             }
         }
         long now = level.getGameTime();
-        p.setData(MassRelics.SHOW, new Show(now + LENGTH, 0, now + LENGTH + GreatDistractionItem.REST_TICKS));
+        p.setData(MassRelics.SHOW, new Show(now + length(evolution), 0, now + length(evolution) + GreatDistractionItem.REST_TICKS));
     }
 
     private static Performer place(ServerPlayer p, ServerLevel level, Vec3 at, float yaw, int evolution) {
@@ -134,7 +138,7 @@ public class Performer extends Mob {
     public int tomatoes() { return tomatoes; }
     public int act() { return act; }
     public List<Performer> backups() { return backups; }
-    boolean ending() { return time > LENGTH - 15; }
+    boolean ending() { return time > length() - 15; }
     boolean watches(Mob m) { return !isRemoved() && crowd.containsKey(m) && !rowdy.contains(m.getUUID()); }
     boolean dancing() { return mood() == DANCING && evolution >= 2; }
     private ServerPlayer owner() { return level().getServer() == null || owner == null ? null : level().getServer().getPlayerList().getPlayer(owner); }
@@ -164,9 +168,9 @@ public class Performer extends Mob {
         ServerPlayer p = owner();
         if (p != null && time % 5 == 0 && time > 0) {
             long now = level.getGameTime();
-            p.setData(MassRelics.SHOW, new Show(now + Math.max(0, LENGTH - time), crowd(), now + LENGTH - time + GreatDistractionItem.REST_TICKS));
+            p.setData(MassRelics.SHOW, new Show(now + Math.max(0, length() - time), crowd(), now + length() - time + GreatDistractionItem.REST_TICKS));
         }
-        if (time >= LENGTH) finale(level);
+        if (time >= length()) finale(level);
     }
 
     private void script(ServerLevel level) {
@@ -176,20 +180,24 @@ public class Performer extends Mob {
             sound(SoundEvents.NOTE_BLOCK_TRUMPET, 1);
             sound(SoundEvents.NOTE_BLOCK_TRUMPET, 1.26f);
         }
+        int bye = length() - 16, told = time - jokeAt, danced = danceAt < 0 ? -1 : time - danceAt;
         if (time == 30) joke();
-        if (evolution < 2) {
-            if (time == 105) joke();
-        } else {
-            if (time == 100) say(Component.translatable("line.massrelics.dance"), DANCING);
-            if (time >= 100 && time < 184 && time % 4 == 0) {
-                int beat = (time - 100) / 4, note = TUNE[beat % TUNE.length];
+        // after a joke comes a dance, or before evolution 2 another joke, for as long as there's time left
+        else if (jokeAt > 0 && danceAt < 0 && told == 70 && evolution >= 2) {
+            danceAt = time;
+            danced = 0;
+            say(Component.translatable("line.massrelics.dance"), DANCING);
+        } else if (jokeAt > 0 && (danceAt < 0 ? told == 75 && time + 70 <= bye : danced == 90 && time + 110 <= bye)) joke();
+        if (danceAt >= 0 && time < bye) {
+            if (danced % 4 == 0) {
+                int beat = danced / 4, note = TUNE[beat % TUNE.length];
                 if (note >= 0) sound(SoundEvents.NOTE_BLOCK_PLING, (float) Math.pow(2, (note - 12) / 12.0));
                 sound(beat % 2 == 0 ? SoundEvents.NOTE_BLOCK_BASEDRUM : SoundEvents.NOTE_BLOCK_HAT, 1);
                 if (beat % 4 == 0) sound(SoundEvents.NOTE_BLOCK_BASS, beat % 8 == 0 ? 0.67f : 0.75f);
                 level.sendParticles(ParticleTypes.NOTE, getX(), getY() + 2.2, getZ(), 2, 0.6, 0.2, 0.6, 1);
             }
         }
-        int told = time < 100 ? time - 30 : evolution < 2 ? time - 105 : -1; // since this joke began
+        told = danceAt >= 0 || jokeAt < 0 ? -1 : time - jokeAt; // since this joke began
         if (told == 40) {
             say(Component.translatable("line.massrelics.joke." + joke + ".b").withStyle(ChatFormatting.YELLOW), PUNCHLINE_POSE);
             joke = (joke + 1) % JOKES;
@@ -203,13 +211,20 @@ public class Performer extends Mob {
             for (Mob m : crowd.keySet())
                 if (m.isAlive() && getRandom().nextInt(4) == 0)
                     level.playSound(null, m.getX(), m.getY(), m.getZ(), SoundEvents.WITCH_CELEBRATE, SoundSource.HOSTILE, 0.5f, 0.6f + getRandom().nextFloat());
-        if (time == 184) {
+        if (time == bye) {
+            jokeAt = danceAt = -1;
             say(Component.translatable("line.massrelics.bye").withStyle(ChatFormatting.RED), FUSE);
             level.playSound(null, getX(), getY(), getZ(), SoundEvents.CREEPER_PRIMED, SoundSource.PLAYERS, 1.5f, 1);
         }
     }
 
-    private void joke() { say(Component.translatable("line.massrelics.joke." + joke + ".a"), TALKING); }
+    private int jokeAt = -1, danceAt = -1;
+
+    private void joke() {
+        jokeAt = time;
+        danceAt = -1;
+        say(Component.translatable("line.massrelics.joke." + joke + ".a"), TALKING);
+    }
 
     private void say(Component line, int mood) {
         entityData.set(LINE, line == null ? Component.empty() : line);
@@ -385,7 +400,7 @@ public class Performer extends Mob {
         level.broadcastDamageEvent(this, source);
         if (strength <= 0 && !smashed) {
             smashed = true; // the show is over early
-            time = LENGTH - 1;
+            time = length() - 1;
         }
         return true;
     }
