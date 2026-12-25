@@ -554,7 +554,7 @@ public final class SelfCheck {
             cmd(s, "weather clear");
             pond = new BlockPos(stage.getX() + 40, 220, stage.getZ());
             go(p, p.level(), pond.getX() + 0.5, 230, pond.getZ() + 0.5, 180, 0);
-            for (BlockPos b : BlockPos.betweenClosed(pond.offset(-6, -1, -90), pond.offset(6, 0, 14))) {
+            for (BlockPos b : BlockPos.betweenClosed(pond.offset(-6, -1, -90), pond.offset(6, 0, 70))) {
                 boolean water = b.getY() == 220 && Math.abs(b.getX() - pond.getX()) <= 4 && b.getZ() <= pond.getZ() + 4;
                 p.level().setBlock(b, water ? Blocks.WATER.defaultBlockState() : Blocks.SMOOTH_STONE.defaultBlockState(), 2);
             }
@@ -584,10 +584,21 @@ public final class SelfCheck {
             return true;
         });
         pause(20);
+        camera(net.minecraft.client.CameraType.FIRST_PERSON);
+        steps.add(new Step("side camera", 5, 0, null, () -> {
+            Minecraft mc = Minecraft.getInstance();
+            Entity eye = EntityTypes.ARMOR_STAND.create(mc.level, EntitySpawnReason.LOAD);
+            eye.snapTo(mc.player.getX() + 2.1, mc.player.getY() - 0.1, mc.player.getZ() - 1.5, 55, 8);
+            eye.setYHeadRot(55);
+            ((net.minecraft.world.entity.LivingEntity) eye).yHeadRotO = 55;
+            mc.setCameraEntity(eye);
+        }));
         key(true, false);
-        snap("pepper_nose", 24);
+        snap("pepper_nose", 14);
+        snap("pepper_nose2", 6);
         key(false, false);
-        snap("pepper_sneeze", 3);
+        snap("pepper_sneeze", 2);
+        steps.add(new Step("own eyes", 2, 0, null, () -> Minecraft.getInstance().setCameraEntity(Minecraft.getInstance().player)));
         camera(net.minecraft.client.CameraType.FIRST_PERSON);
         pause(40);
         once("up", (s, p) -> {

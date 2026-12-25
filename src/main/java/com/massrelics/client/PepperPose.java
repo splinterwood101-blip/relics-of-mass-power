@@ -78,8 +78,13 @@ public final class PepperPose implements IClientItemExtensions {
         Sniff sniff = DragonPepperItem.sniff(stack);
         double now = now(pt);
         float ticks = sniff.cranking(now), choo = sniff.sneezing(now);
-        if (ticks < 0 && choo <= 0) return false;
         int s = arm == HumanoidArm.RIGHT ? 1 : -1;
+        if (ticks < 0 && choo <= 0) { // just held: like any item, but smaller
+            ps.translate(s * 0.56f, -0.5f - equip * 0.6f + Mth.sin(swing * Mth.PI) * 0.1f, -0.75f - Mth.sin(swing * Mth.PI) * 0.2f);
+            ps.rotateDegrees(Axis.XP, -35 * Mth.sin(swing * Mth.PI));
+            ps.scale(0.72f, 0.72f, 0.72f);
+            return true;
+        }
         float in = ticks >= 0 ? Mth.clamp(ticks / 5, 0, 1) : choo * choo, charge = Math.max(0, Math.min(1, ticks / 30));
         in = in * in * (3 - 2 * in);
         float shake = charge * charge * 0.012f;
@@ -91,6 +96,7 @@ public final class PepperPose implements IClientItemExtensions {
             ps.rotateDegrees(Axis.YP, s * 52 * in);
             ps.rotateDegrees(Axis.XP, 8 * in);
         }
+        ps.scale(0.8f, 0.8f, 0.8f);
         return true;
     }
 }
