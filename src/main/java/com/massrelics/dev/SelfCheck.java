@@ -547,7 +547,7 @@ public final class SelfCheck {
     }
 
     /** true: skips the older relics' long checks, for quick rounds while working on a new one */
-    private static final boolean ONLY_NEW = true;
+    private static final boolean ONLY_NEW = false;
 
     private static void pepper() {
         if (ONLY_NEW) once("room", (s, p) -> {
@@ -561,6 +561,7 @@ public final class SelfCheck {
             cmd(s, "effect clear @a");
             cmd(s, "time set 6000");
             cmd(s, "weather clear");
+            if (ONLY_NEW) p.getInventory().setItem(8, p.getMainHandItem().copy());
             pond = new BlockPos(stage.getX() + 40, 220, stage.getZ());
             go(p, p.level(), pond.getX() + 0.5, 230, pond.getZ() + 0.5, 180, 0);
             for (BlockPos b : BlockPos.betweenClosed(pond.offset(-6, -1, -90), pond.offset(6, 0, 70))) {
@@ -657,8 +658,9 @@ public final class SelfCheck {
             p.stopRiding();
             for (BlockPos b : BlockPos.betweenClosed(pond.offset(-4, 0, -90), pond.offset(4, 0, 4))) p.level().setBlock(b, Blocks.WATER.defaultBlockState(), 2);
             go(p, p.level(), pond.getX() + 0.5, 221, pond.getZ() + 6.5, 180, 12);
-            Entity boat = EntityTypes.OAK_BOAT.spawn(p.level(), pond.offset(0, 1, 1), EntitySpawnReason.EVENT);
-            boat.setYRot(180);
+            Entity boat = EntityTypes.OAK_BOAT.create(p.level(), EntitySpawnReason.EVENT);
+            boat.snapTo(pond.getX() + 0.5, 221, pond.getZ() + 1.5, 180, 0);
+            p.level().addFreshEntity(boat);
             p.startRiding(boat);
             give(p, 2);
             return true;
@@ -717,8 +719,8 @@ public final class SelfCheck {
             go(p, p.level(), room.getX() + 0.5, room.getY() + 1, room.getZ() + 9.5, 180, 8);
             for (int i = 0; i < 5; i++) {
                 Mob m = EntityTypes.HUSK.spawn(p.level(), room.offset(i * 2 - 4, 1, -1), EntitySpawnReason.EVENT);
-                m.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200);
-                m.setHealth(200);
+                m.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(140);
+                m.setHealth(140);
             }
             Sneeze.choo(p, give(p, 8), 60);
             check("pepper: the dragon sneeze freezes everything ahead", mobs(p).stream().allMatch(m -> IceShell.of(m) != null));
