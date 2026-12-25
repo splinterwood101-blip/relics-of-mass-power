@@ -12,6 +12,8 @@ import com.massrelics.hector.Hector;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicItem;
 import com.massrelics.relic.Relics;
+import com.massrelics.stage.GreatDistractionItem;
+import com.massrelics.stage.Performer;
 import com.massrelics.tongue.Digs;
 import com.massrelics.tongue.Kind;
 import com.massrelics.tongue.LooseTongueItem;
@@ -370,6 +372,144 @@ public final class SelfCheck {
         });
     }
 
+    // ---------- the Great Distraction ----------
+    private static int seen;
+    private static void show(ServerPlayer p, int evolution) {
+        ItemStack relic = new ItemStack(MassRelics.GREAT_DISTRACTION.get());
+        relic.set(MassRelics.RELIC_DATA.get(), new RelicData(evolution, 1, 0));
+        p.setItemInHand(InteractionHand.MAIN_HAND, relic);
+        GreatDistractionItem.ready(p);
+        go(p, p.level(), room.getX() + 0.5, room.getY() + 1, room.getZ() + 9.5, 180, 18);
+        p.setHealth(20);
+        relic.getItem().use(p.level(), p, InteractionHand.MAIN_HAND);
+    }
+    private static List<Mob> audience(ServerPlayer p, int each) {
+        List<Mob> all = new ArrayList<>();
+        for (var t : List.of(EntityTypes.HUSK, EntityTypes.CREEPER, EntityTypes.SKELETON, EntityTypes.SPIDER, EntityTypes.VINDICATOR, EntityTypes.PIGLIN_BRUTE))
+            for (int i = 0; i < each; i++) {
+                Mob m = t.spawn(p.level(), room.offset(p.getRandom().nextInt(17) - 8, 1, p.getRandom().nextInt(8) - 10), EntitySpawnReason.EVENT);
+                m.setTarget(p);
+                all.add(m);
+            }
+        return all;
+    }
+    private static List<Mob> mobs(ServerPlayer p) { return p.level().getEntitiesOfClass(Mob.class, new AABB(room).inflate(14), m -> m.isAlive() && !(m instanceof Performer)); }
+
+    private static void theater() {
+        once("curtain", (s, p) -> {
+            cmd(s, "gamemode survival @a");
+            cmd(s, "effect give @a minecraft:night_vision infinite 0 true");
+            go(p, p.level(), room.getX() + 0.5, room.getY() + 1, room.getZ() + 9.5, 180, 18);
+            clean(p);
+            p.getInventory().setItem(8, p.getMainHandItem().copy());
+            audience(p, 1);
+            show(p, 0);
+            check("show: the clone is on stage", Performer.of(p) != null && Performer.of(p).distanceTo(p) > 3);
+            System.out.println("SELFCHECK info clone " + Performer.of(p).position().subtract(p.position()));
+            return true;
+        });
+        pause(50);
+        shot("show_standup");
+        once("crowd", (s, p) -> {
+            Performer c = Performer.of(p);
+            check("show: six mobs watch and nobody attacks (" + c.crowd() + ", health " + p.getHealth() + ")", c.crowd() == 6 && p.getHealth() == 20 && mobs(p).stream().allMatch(m -> m.getTarget() == null));
+            c.hurtServer(p.level(), p.damageSources().playerAttack(p), 100);
+            check("show: only a warden can hurt the clone", !c.isRemoved());
+            glutOrTell(p);
+            check("show: no second clone", p.level().getEntitiesOfClass(Performer.class, new AABB(room).inflate(14)).size() == 1);
+            return true;
+        });
+        pause(20);
+        shot("show_punchline");
+        until("show: ends with a blast", 12, (s, p) -> {
+            if (Performer.of(p) != null) { seen = (int) mobs(p).stream().filter(m -> m.distanceTo(Performer.of(p)) < 7).count(); return false; }
+            return true;
+        });
+        once("after the blast", (s, p) -> {
+            System.out.println("SELFCHECK info near before " + seen + ", left " + mobs(p).stream().map(m -> m.getType().toShortString() + " " + m.getHealth()).toList());
+            check("show: the blast kills or hurts the crowd", seen >= 4 && mobs(p).stream().filter(m -> m.getHealth() < m.getMaxHealth()).count() + 6 - mobs(p).size() >= seen);
+            check("show: the player isn't hurt by the blast", p.getHealth() > 0);
+            check("show: xp for the crowd (" + RelicItem.data(p.getMainHandItem()) + ")", RelicItem.data(p.getMainHandItem()).xp() + RelicItem.data(p.getMainHandItem()).level() > 1);
+            long wait = p.getData(MassRelics.SHOW).ready() - p.level().getGameTime();
+            check("show: three minutes until the next (" + wait + ")", wait > 3400 && wait <= 3600);
+            p.getMainHandItem().getItem().use(p.level(), p, InteractionHand.MAIN_HAND);
+            check("show: can't start again yet", Performer.of(p) == null);
+            cmd(s, "gamemode creative @a");
+            clean(p);
+            Mob rude = EntityTypes.HUSK.spawn(p.level(), room.offset(0, 1, 5), EntitySpawnReason.EVENT);
+            show(p, 1);
+            return true;
+        });
+        pause(20);
+        shot("show_peels");
+        once("heckler", (s, p) -> {
+            check("show: watched by one", Performer.of(p).crowd() == 1);
+            cmd(s, "gamemode survival @a");
+            mobs(p).getFirst().hurtServer(p.level(), p.damageSources().playerAttack(p), 1);
+            return true;
+        });
+        until("show: before evolution 2 a mob you hit comes after you", 5, (s, p) -> mobs(p).getFirst().getTarget() == p);
+        once("dance", (s, p) -> {
+            clean(p);
+            audience(p, 2);
+            show(p, 3);
+            return true;
+        });
+        pause(120);
+        shot("show_dance");
+        once("vanishing act", (s, p) -> {
+            Performer c = Performer.of(p);
+            check("show: the crowd dances", c.crowd() >= 11 && c.mood() == Performer.DANCING);
+            Vec3 a = c.position(), b = p.position();
+            p.getMainHandItem().getItem().use(p.level(), p, InteractionHand.MAIN_HAND);
+            check("show: swapped places", p.position().distanceTo(a) < 0.5 && c.position().distanceTo(b) < 0.5);
+            return true;
+        });
+        until("show: over", 10, (s, p) -> Performer.of(p) == null);
+        once("everything", (s, p) -> {
+            clean(p);
+            cmd(s, "gamemode creative @a");
+            audience(p, 2);
+            show(p, 8);
+            check("show: two backup dancers", Performer.of(p).backups().size() == 2);
+            return true;
+        });
+        pause(130);
+        shot("show_everything");
+        once("tomatoes", (s, p) -> { check("show: tomatoes (" + Performer.of(p).tomatoes() + ")", Performer.of(p).tomatoes() > 2); return true; });
+        until("show: an encore", 10, (s, p) -> Performer.of(p) != null && Performer.of(p).act() == 1);
+        pause(6);
+        steps.add(new Step("show_finale", 2, 0, null, () -> {
+            Minecraft mc = Minecraft.getInstance();
+            Screenshot.grab(mc.gameDirectory, "show_finale.png", mc.gameRenderer.mainRenderTarget(), 1, m -> {});
+        }));
+        once("after the finale", (s, p) -> {
+            System.out.println("SELFCHECK info left after three blasts " + mobs(p).size() + ", loot " + p.level().getEntitiesOfClass(ItemEntity.class, new AABB(room).inflate(14)).size());
+            check("show: three blasts beat a crowd of 12", mobs(p).size() <= 3);
+            return true;
+        });
+        until("show: the encore ends too", 20, (s, p) -> Performer.of(p) == null);
+        once("warden", (s, p) -> {
+            clean(p);
+            cmd(s, "gamemode survival @a");
+            cmd(s, "effect give @a minecraft:resistance infinite 4 true");
+            Mob w = EntityTypes.WARDEN.spawn(p.level(), room.offset(0, 1, -9), EntitySpawnReason.EVENT);
+            show(p, 4);
+            return true;
+        });
+        until("show: the warden goes for the clone", 5, (s, p) -> mobs(p).getFirst().getTarget() instanceof Performer);
+        shot("show_warden");
+        until("show: warden show over", 14, (s, p) -> Performer.of(p) == null);
+        once("warden after", (s, p) -> {
+            float hp = mobs(p).isEmpty() ? 0 : mobs(p).getFirst().getHealth();
+            check("show: the warden is hurt but alive (" + hp + " of 500)", hp > 100 && hp < 460);
+            clean(p);
+            p.getInventory().setItem(0, ItemStack.EMPTY);
+            return true;
+        });
+    }
+    private static void glutOrTell(ServerPlayer p) { p.getMainHandItem().getItem().use(p.level(), p, InteractionHand.MAIN_HAND); }
+
     // ---------- the script ----------
     private static void script() {
         once("day", (s, p) -> {
@@ -537,8 +677,10 @@ public final class SelfCheck {
         trip(Kind.PALE);
         trip(Kind.DARK);
         glutton();
+        theater();
         once("die", (s, p) -> {
             cmd(s, "clear @a massrelics:stone_glutton");
+            cmd(s, "clear @a massrelics:great_distraction");
             evolve(p, 3);
             cmd(s, "gamemode survival @a");
             cmd(s, "kill @a");

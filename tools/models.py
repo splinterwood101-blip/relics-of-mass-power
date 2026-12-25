@@ -145,3 +145,46 @@ def glutton():
     json.dump({'model': {'type': 'minecraft:select', 'property': 'minecraft:display_context', 'cases': [{'when': ['gui', 'ground', 'fixed', 'on_shelf'], 'model': still}],
                          'fallback': {'type': 'minecraft:special', 'base': 'massrelics:item/stone_glutton', 'model': {'type': 'massrelics:stone_glutton'}}}}, open(f'{R}/items/stone_glutton.json', 'w'), indent=1)
 glutton()
+
+# ---------- the Great Distraction: the rainbow in the globe flows outwards, the black and grey stay still ----------
+def distraction(frames=40):
+    import colorsys, io
+    from PIL import Image
+    item('great_distraction', 'great_distraction')
+    R = 'src/main/resources/assets/massrelics'
+    m = json.load(open('blockbench/great_distraction.bbmodel'))
+    p = f'{R}/models/item/great_distraction.json'
+    j = json.load(open(p))
+    j['display'] = {**{k: v for k, v in FLAT.items() if k in ('ground', 'head', 'fixed')}, **m['display']}  # held the way it was posed in Blockbench
+    json.dump(j, open(p, 'w'), indent=1)
+    t = Image.open(io.BytesIO(base64.b64decode(m['textures'][0]['source'].split(',')[1]))).convert('RGBA')
+    w, h = t.size
+    out = Image.new('RGBA', (w, h * frames))
+    for n in range(frames):
+        for x in range(w):
+            for y in range(h):
+                r, g, b, a = t.getpixel((x, y))
+                hue, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+                if a and s > 0.3: r, g, b = (round(c * 255) for c in colorsys.hsv_to_rgb((hue - n / frames) % 1, s, v))
+                out.putpixel((x, y + n * h), (r, g, b, a))
+    out.save(f'{R}/textures/item/great_distraction.png')
+    json.dump({'animation': {'frametime': 2}}, open(f'{R}/textures/item/great_distraction.png.mcmeta', 'w'))
+distraction()
+
+# ---------- its props, drawn here: . is empty ----------
+def prop(name, colours, rows):
+    from PIL import Image
+    R = 'src/main/resources/assets/massrelics'
+    im = Image.new('RGBA', (16, 16))
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c != '.': im.putpixel((x, y), tuple(int(colours[c][i:i + 2], 16) for i in (0, 2, 4)) + (255,))
+    im.save(f'{R}/textures/item/{name}.png')
+    json.dump({'parent': 'minecraft:item/generated', 'textures': {'layer0': f'massrelics:item/{name}'}}, open(f'{R}/models/item/{name}.json', 'w'), indent=1)
+    json.dump({'model': {'type': 'minecraft:model', 'model': f'massrelics:item/{name}'}}, open(f'{R}/items/{name}.json', 'w'), indent=1)
+prop('banana_peel', {'o': '6b4a10', 'y': 'f7d62e', 'd': 'd9a91c', 'w': 'fff3b0', 'b': '4a3208'}, [
+    '................', '................', '.......bb.......', '......obbo......', '......oydo......', '.....oyydo......', '.....oywydo.....', '....oyywyydo....',
+    '...oyyowyodyo...', '..oyyo.owo.odyo.', '.oyyo..oyo..oydo', '.oyo...oyo...odo', '.oo....oydo...oo', '........odo.....', '........oo......', '................'])
+prop('tomato', {'o': '5e0d0d', 'r': 'd62a22', 'd': 'a81a18', 'l': 'f4695a', 'g': '3f9a2f', 'k': '23611c'}, [
+    '................', '................', '.......kk.......', '....kk.kg.kk....', '....kggkggk.....', '...oorgggrroo...', '..orrrrkrrrrdo..', '..orllrrrrrrdo..',
+    '..orllrrrrrrdo..', '..orlrrrrrrrdo..', '..orrrrrrrrddo..', '..orrrrrrrrddo..', '...orrrrrdddo...', '....oodddddo....', '......ooooo.....', '................'])

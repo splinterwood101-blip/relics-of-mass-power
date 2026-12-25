@@ -15,6 +15,10 @@ import com.massrelics.relic.RelicCopies;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicKeeping;
 import com.massrelics.relic.Relics;
+import com.massrelics.stage.GreatDistractionItem;
+import com.massrelics.stage.Performer;
+import com.massrelics.stage.Show;
+import com.massrelics.stage.StageProp;
 import com.massrelics.tongue.Digs;
 import com.massrelics.tongue.Kind;
 import com.massrelics.tongue.LooseTongueItem;
@@ -34,6 +38,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -107,6 +112,16 @@ public class MassRelics {
             b -> b.sized(0.6f, 1.95f).fireImmune().noLootTable().clientTrackingRange(8));
     public static final DeferredItem<StoneGluttonItem> STONE_GLUTTON = ITEMS.registerItem("stone_glutton", StoneGluttonItem::new);
 
+    /** The Great Distraction: the clone, what flies around it, and when the player's next show may start. */
+    public static final Supplier<AttachmentType<Show>> SHOW = ATTACHMENTS.register("show",
+            () -> AttachmentType.builder(() -> Show.NONE).serialize(Show.CODEC).copyOnDeath().sync((holder, to) -> holder == to, Show.STREAM_CODEC).build());
+    public static final DeferredHolder<EntityType<?>, EntityType<Performer>> PERFORMER = ENTITIES.registerEntityType("performer", Performer::new, MobCategory.MISC,
+            b -> b.sized(0.6f, 1.8f).eyeHeight(1.62f).fireImmune().noSave().noLootTable().clientTrackingRange(8));
+    public static final DeferredHolder<EntityType<?>, EntityType<StageProp>> STAGE_PROP = ENTITIES.registerEntityType("stage_prop", StageProp::new, MobCategory.MISC,
+            b -> b.sized(0.25f, 0.25f).noSave().noLootTable().clientTrackingRange(4).updateInterval(5));
+    public static final DeferredItem<Item> BANANA_PEEL = ITEMS.registerSimpleItem("banana_peel"), TOMATO = ITEMS.registerSimpleItem("tomato");
+    public static final DeferredItem<GreatDistractionItem> GREAT_DISTRACTION = ITEMS.registerItem("great_distraction", GreatDistractionItem::new);
+
     static final Supplier<CreativeModeTab> TAB = TABS.register("relics", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.massrelics"))
             .icon(() -> LOOSE_TONGUE.get().getDefaultInstance())
@@ -130,6 +145,10 @@ public class MassRelics {
         NeoForge.EVENT_BUS.addListener(Glutton::tick);
         NeoForge.EVENT_BUS.addListener(Glutton::death);
         NeoForge.EVENT_BUS.addListener(Glutton::hit);
+        bus.addListener((EntityAttributeCreationEvent e) -> e.put(PERFORMER.get(), Mob.createMobAttributes().build()));
+        NeoForge.EVENT_BUS.addListener(GreatDistractionItem::tick);
+        NeoForge.EVENT_BUS.addListener(Performer::noTargets);
+        NeoForge.EVENT_BUS.addListener(Performer::loot);
         NeoForge.EVENT_BUS.addListener(MassRelics::commands);
     }
 
@@ -151,8 +170,8 @@ public class MassRelics {
 
     /**
      * For testing, needs cheats. /massrelics forget: Hector forgets what you've bought. /massrelics xp 100: gives the relic
-     * in your hand XP. /massrelics newday: new rumors and deals, and the Stone Glutton
-     * stops resting. /massrelics map pale: a free map of that kind.
+     * in your hand XP. /massrelics newday: new rumors and deals, the Stone Glutton
+     * stops resting and the Great Distraction is ready. /massrelics map pale: a free map of that kind.
      */
     private static void commands(RegisterCommandsEvent e) {
         e.getDispatcher().register(Commands.literal(ID).requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -165,6 +184,7 @@ public class MassRelics {
                     var p = c.getSource().getPlayerOrException();
                     p.setData(RUMORS, p.getData(RUMORS).newDay(-1));
                     if (p.getData(HUNGER).phase() == Hunger.RESTING) p.setData(HUNGER, Hunger.NONE);
+                    GreatDistractionItem.ready(p);
                     c.getSource().sendSuccess(() -> Component.translatable("commands.massrelics.newday"), false);
                     return 1;
                 }))

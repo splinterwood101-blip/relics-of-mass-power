@@ -3,6 +3,7 @@ package com.massrelics.client;
 import com.massrelics.MassRelics;
 import com.massrelics.net.Packets;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -34,6 +35,11 @@ public class ClientSetup {
         });
         bus.addListener((RegisterSpecialModelRendererEvent e) -> e.register(MassRelics.id("stone_glutton"), StoneGluttonModel.Unbaked.CODEC));
         bus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.HOTBAR, MassRelics.id("hunger"), HungerHud::draw));
+        bus.addListener((EntityRenderersEvent.RegisterRenderers e) -> {
+            e.registerEntityRenderer(MassRelics.PERFORMER.get(), PerformerRenderer::new);
+            e.registerEntityRenderer(MassRelics.STAGE_PROP.get(), ThrownItemRenderer::new);
+        });
+        bus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.HOTBAR, MassRelics.id("show"), ShowHud::draw));
         if (Boolean.getBoolean("massrelics.selfcheck")) SelfCheckHook.start();
     }
 
