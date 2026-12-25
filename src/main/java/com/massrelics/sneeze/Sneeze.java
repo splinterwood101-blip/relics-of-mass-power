@@ -56,7 +56,7 @@ public final class Sneeze {
         boolean flying, boating, soft, second, air;
         int rest, ground;
         double moved;
-        Vec3 last = Vec3.ZERO;
+        Vec3 last = Vec3.ZERO, speed = Vec3.ZERO;
         final Map<Mob, int[]> sick = new HashMap<>(); // {ticks left, ticks until it sneezes}
         final List<Storm> storms = new ArrayList<>();
     }
@@ -96,7 +96,7 @@ public final class Sneeze {
         c.flying = true;
         c.air = !p.onGround();
         c.at = level.getGameTime();
-        c.last = p.position();
+        c.last = p.getControlledVehicle() instanceof AbstractBoat b ? b.position() : p.position();
         if (e >= 6 && !c.boating) p.setData(MassRelics.WINGS, 1);
 
         // evolution 3: the first one leaves a second one for in the air
@@ -189,9 +189,9 @@ public final class Sneeze {
                 p.connection.send(ClientboundMoveVehiclePacket.fromEntity(boat));
             }
         }
-        double now = Math.max(0, boat.getDeltaMovement().dot(way));
-        boat.setDeltaMovement(way.scale(Math.min(3.2, now * 0.7 + push(power) * 0.9)).add(0, 0.02, 0));
-        p.connection.send(new ClientboundSetEntityMotionPacket(boat));
+        double now = c.boating ? Math.max(0, c.speed.dot(way)) : 0;
+        // Only told to the player's game, which steers the boat. On the server a boat's own speed is always 0, and changing it there would stop it again.
+        p.connection.send(new ClientboundSetEntityMotionPacket(boat.getId(), way.scale(Math.min(3.2, now * 0.7 + push(power) * 0.9)).add(0, 0.02, 0)));
         c.boating = true;
     }
 
@@ -217,14 +217,16 @@ public final class Sneeze {
             if (speed.length() > 0.08 && speed.length() < 10) road(level, boat.position(), speed.normalize(), 5 + (int) (speed.length() * 10));
         }
         if (c.flying) {
-            double step = p.position().distanceTo(c.last);
+            double step = (boat != null ? boat.position() : p.position()).distanceTo(c.last);
             if (step < 10) c.moved += step / (c.boating ? 30 : 10); // XP for the distance: slower in a boat, which goes much further
             if (c.moved >= 1 && !stack.isEmpty()) {
                 RelicItem.gainXp(p, stack, (int) c.moved);
                 c.moved -= (int) c.moved;
             }
         }
-        c.last = boat != null ? boat.position() : p.position();
+        Vec3 here = boat != null ? boat.position() : p.position();
+        c.speed = here.distanceTo(c.last) < 10 ? here.subtract(c.last) : Vec3.ZERO;
+        c.last = here;
 
         // with some lag the player is still on the ground for a moment after the sneeze: that isn't landing yet
         boolean down = p.onGround() || p.isInWater() || p.isPassenger();

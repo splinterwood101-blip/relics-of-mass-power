@@ -646,7 +646,8 @@ public final class SelfCheck {
         key(false, true);
         pause(12);
         once("fly", (s, p) -> { from = p.getZ(); top = p.getY(); check("pepper: wings out", p.getData(MassRelics.WINGS) == 2); return true; });
-        shot("pepper_wings");
+        snap("pepper_wings", 5);
+        pause(25);
         once("fly", (s, p) -> {
             check("pepper: glides (" + (from - p.getZ()) + " ahead, " + (top - p.getY()) + " down)", from - p.getZ() > 15 && top - p.getY() < 12);
             return true;
@@ -676,6 +677,7 @@ public final class SelfCheck {
         pause(30);
         once("boat", (s, p) -> {
             check("pepper: the boat flies over its own ice (" + (from - p.getZ()) + " blocks, " + ices(p) + " ice, y " + p.getVehicle().getY() + ")", from - p.getZ() > 25 && ices(p) > 80 && p.getVehicle().getY() > 220.9);
+            check("pepper: still fast (level " + RelicItem.data(p.getMainHandItem()) + ")", from - p.getZ() > 40);
             Entity boat = p.getVehicle();
             p.stopRiding();
             boat.discard();
