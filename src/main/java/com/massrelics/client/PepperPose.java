@@ -88,13 +88,13 @@ public final class PepperPose implements IClientItemExtensions {
         float in = ticks >= 0 ? Mth.clamp(ticks / 5, 0, 1) : choo * choo, charge = Math.max(0, Math.min(1, ticks / 30));
         in = in * in * (3 - 2 * in);
         float shake = charge * charge * 0.012f;
-        ps.translate(s * Mth.lerp(in, 0.56f, 0.2f) + Mth.sin(ticks * 2.3f) * shake, Mth.lerp(in, -0.52f, -0.4f) - equip * 0.6f + Mth.cos(ticks * 2.9f) * shake, Mth.lerp(in, -0.72f, -0.85f));
+        ps.translate(s * Mth.lerp(in, 0.56f, 0.1f) + Mth.sin(ticks * 2.3f) * shake, Mth.lerp(in, -0.52f, -0.36f) - equip * 0.6f + Mth.cos(ticks * 2.9f) * shake, Mth.lerp(in, -0.72f, -1.0f));
         if (ticks < 0) { // thrown down and forward
             ps.translate(0, -0.25f * choo, -0.45f * choo);
             ps.rotateDegrees(Axis.XP, -55 * choo);
         } else {
-            ps.rotateDegrees(Axis.YP, s * 52 * in);
-            ps.rotateDegrees(Axis.XP, 8 * in);
+            ps.rotateDegrees(Axis.YP, s * 9 * in); // its nose to yours, turned just enough to see the crank go round behind it
+            ps.rotateDegrees(Axis.XP, 14 * in);
         }
         ps.scale(0.8f, 0.8f, 0.8f);
         return true;

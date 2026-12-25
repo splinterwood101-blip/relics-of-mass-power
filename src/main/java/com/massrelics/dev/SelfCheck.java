@@ -547,7 +547,7 @@ public final class SelfCheck {
     }
 
     /** true: skips the older relics' long checks, for quick rounds while working on a new one */
-    private static final boolean ONLY_NEW = false;
+    private static final boolean ONLY_NEW = true;
 
     private static void pepper() {
         if (ONLY_NEW) once("room", (s, p) -> {
@@ -576,7 +576,8 @@ public final class SelfCheck {
         pause(40);
         shot("pepper_hand");
         key(true, false);
-        snap("pepper_crank", 16);
+        snap("pepper_crank", 8);
+        snap("pepper_crank2", 4);
         once("cranking", (s, p) -> { check("pepper: holding the key cranks it", p.isUsingItem() && DragonPepperItem.sniff(p.getMainHandItem()).since() > 0); return true; });
         snap("pepper_choo", 2);
         until("pepper: held too long, it comes out by itself", 4, (s, p) -> !p.isUsingItem() && DragonPepperItem.sniff(p.getMainHandItem()).sneezed() > 0);
