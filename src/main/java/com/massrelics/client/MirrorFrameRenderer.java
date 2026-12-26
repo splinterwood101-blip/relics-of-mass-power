@@ -13,10 +13,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.phys.AABB;
@@ -32,7 +29,6 @@ public class MirrorFrameRenderer extends EntityRenderer<MirrorFrame, MirrorFrame
     private record Box(AABB at, int colour, boolean filled) {}
     public static class State extends EntityRenderState { final List<Box> boxes = new ArrayList<>(); }
 
-    private static final Identifier GLOW = MassRelics.id("textures/entity/glow.png");
     private static final int GREEN = 0x35F04A, GOLD = 0xF2E024, WHITE = 0xE8FFF0;
 
     public MirrorFrameRenderer(EntityRendererProvider.Context ctx) { super(ctx); }
@@ -95,7 +91,7 @@ public class MirrorFrameRenderer extends EntityRenderer<MirrorFrame, MirrorFrame
     @Override
     public void submit(State s, PoseStack ps, SubmitNodeCollector out, CameraRenderState camera) {
         List<Box> boxes = List.copyOf(s.boxes);
-        if (!boxes.isEmpty()) out.submitCustomGeometry(ps, RenderTypes.entityTranslucentEmissive(GLOW), (pose, vc) -> {
+        if (!boxes.isEmpty()) out.submitCustomGeometry(ps, RenderTypes.debugQuads(), (pose, vc) -> {
             for (Box b : boxes) {
                 float x0 = (float) b.at.minX, y0 = (float) b.at.minY, z0 = (float) b.at.minZ, x1 = (float) b.at.maxX, y1 = (float) b.at.maxY, z1 = (float) b.at.maxZ;
                 int c = b.colour;
@@ -116,7 +112,6 @@ public class MirrorFrameRenderer extends EntityRenderer<MirrorFrame, MirrorFrame
     }
 
     private static void quad(VertexConsumer vc, PoseStack.Pose pose, int c, float... v) {
-        for (int i = 0; i < 12; i += 3)
-            vc.addVertex(pose, v[i], v[i + 1], v[i + 2]).setColor(c).setUv(i / 3 % 3 == 0 ? 0 : 1, i < 6 ? 0 : 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+        for (int i = 0; i < 12; i += 3) vc.addVertex(pose, v[i], v[i + 1], v[i + 2]).setColor(c); // plain colour, so it glows the same in the dark
     }
 }

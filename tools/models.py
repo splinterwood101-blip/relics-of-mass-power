@@ -237,5 +237,4 @@ def mirror(frames=18):
         out.paste(f, (0, n * t.height))
     out.save(f'{R}/textures/item/earth_mirror.png')
     json.dump({'animation': {'frametime': 4}}, open(f'{R}/textures/item/earth_mirror.png.mcmeta', 'w'))
-    Image.new('RGBA', (8, 8), (255, 255, 255, 255)).save(f'{R}/textures/entity/glow.png')
 mirror()

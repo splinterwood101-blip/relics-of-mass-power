@@ -551,7 +551,7 @@ public final class SelfCheck {
     }
 
     /** true: skips the older relics' long checks, for quick rounds while working on a new one */
-    private static final boolean ONLY_NEW = true;
+    private static final boolean ONLY_NEW = false;
 
     private static void pepper() {
         if (ONLY_NEW) once("room", (s, p) -> {
@@ -858,12 +858,11 @@ public final class SelfCheck {
             EarthMirror.toggle(p, 4);
             p.setData(MassRelics.MIRROR, p.getData(MassRelics.MIRROR).area(java.util.Optional.of(base.offset(6, 0, 1)), java.util.Optional.of(base.offset(9, 2, 3))));
             EarthMirror.action(p, EarthMirror.WORK, Job.FILL, "minecraft:stone_bricks");
-            go(p, p.level(), base.getX() + 8, 221, base.getZ() + 7.5, 180, 12);
+            go(p, p.level(), base.getX() + 9.5, 221, base.getZ() + 8.5, 165, 2);
             p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STONE_BRICKS, 40));
             return true;
         });
-        pause(120);
-        shot("mirror_reflection");
+        snap("mirror_reflection", 90);
         until("mirror: the reflection fills 4 x 3 x 3 with 36 blocks", 25, (s, p) -> {
             for (BlockPos b : BlockPos.betweenClosed(base.offset(6, 0, 1), base.offset(9, 2, 3))) if (!p.level().getBlockState(b).is(Blocks.STONE_BRICKS)) return false;
             return have(p, Items.STONE_BRICKS) == 4;
@@ -893,13 +892,12 @@ public final class SelfCheck {
             // on the grass two chunks' width to the west, turned a quarter
             p.setItemInHand(InteractionHand.MAIN_HAND, EarthMirrorItem.find(p).copy());
             p.getInventory().setItem(7, ItemStack.EMPTY);
-            go(p, p.level(), base.getX() + 1.5, 221, base.getZ() + 3.5, 90, 20);
+            go(p, p.level(), base.getX() + 1.5, 221, base.getZ() + 3.5, 90, 14);
             return true;
         });
         shot("mirror_spot");
         once("build", (s, p) -> { p.getMainHandItem().getItem().use(p.level(), p, InteractionHand.MAIN_HAND); check("mirror: building", p.getData(MassRelics.JOB).type() == Job.BUILD); return true; });
-        pause(30);
-        shot("mirror_three");
+        snap("mirror_three", 24);
         until("mirror: built again, from the chest and the inventory", 25, (s, p) -> !p.getData(MassRelics.JOB).active());
         once("built", (s, p) -> {
             int bricks = 0, torches = 0, stairs = 0;
