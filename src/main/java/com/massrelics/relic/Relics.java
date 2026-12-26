@@ -26,7 +26,9 @@ public final class Relics {
             new Relic(MassRelics.id("great_distraction"), MassRelics.GREAT_DISTRACTION,
                     List.of("Sound", "Explosion", "Clone", "Trap", "Theater", "Joke")),
             new Relic(MassRelics.id("dragon_pepper"), MassRelics.DRAGON_PEPPER,
-                    List.of("Draconic", "Speed", "Power", "Joke", "Sneeze", "Ice")));
+                    List.of("Draconic", "Speed", "Power", "Joke", "Sneeze", "Ice")),
+            new Relic(MassRelics.id("earth_mirror"), MassRelics.EARTH_MIRROR,
+                    List.of("Earth", "Mirror", "Peaceful", "Building", "Memory", "Chunk effect")));
 
     public static Relic get(Identifier id) {
         for (Relic r : ALL) if (r.id().equals(id)) return r;

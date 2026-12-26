@@ -70,12 +70,17 @@ final class StatueDrawer {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     static void draw(EntityRenderState model, Identifier skin, int light, int overlay, float scale, PoseStack ps, SubmitNodeCollector out, CameraRenderState camera) {
+        draw(model, RenderTypes.entityCutout(skin), -1, light, overlay, scale, ps, out, camera);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static void draw(EntityRenderState model, RenderType type, int colour, int light, int overlay, float scale, PoseStack ps, SubmitNodeCollector out, CameraRenderState camera) {
         if (model == null) return;
         model.lightCoords = light;
         EntityRenderer renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(model);
         ps.pushPose();
         ps.scale(scale, scale, scale);
-        renderer.submit(model, ps, new InOre(out, RenderTypes.entityCutout(skin), light, overlay), camera);
+        renderer.submit(model, ps, new InOre(out, type, colour, light, overlay), camera);
         ps.popPose();
     }
 
@@ -120,10 +125,11 @@ final class StatueDrawer {
     private static final class InOre implements SubmitNodeCollector {
         private final SubmitNodeCollector out;
         private final RenderType ore;
-        private final int light, overlay;
+        private final int colour, light, overlay;
         private boolean drawn;
 
-        InOre(SubmitNodeCollector out, RenderType ore, int light, int overlay) {
+        InOre(SubmitNodeCollector out, RenderType ore, int colour, int light, int overlay) {
+            this.colour = colour;
             this.out = out;
             this.ore = ore;
             this.light = light;
@@ -136,7 +142,7 @@ final class StatueDrawer {
         public <S> void submitModel(Model<? super S> model, S state, PoseStack ps, RenderType type, int l, int o, int colour, UvMapping uv, int outline) {
             if (drawn) return;
             drawn = true;
-            out.submitModel(model, state, ps, ore, light, overlay, -1, null, 0);
+            out.submitModel(model, state, ps, ore, light, overlay, this.colour, null, 0);
         }
 
         @Override public void submitShadow(PoseStack ps, float f, List<EntityRenderState.ShadowPiece> l) {}

@@ -55,6 +55,16 @@ public class ClientSetup {
         });
         bus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.CROSSHAIR, MassRelics.id("sneeze"), SneezeHud::draw));
         NeoForge.EVENT_BUS.addListener(IceWings::glide);
+        bus.addListener((EntityRenderersEvent.RegisterRenderers e) -> {
+            e.registerEntityRenderer(MassRelics.MIRROR_FRAME.get(), MirrorFrameRenderer::new);
+            e.registerEntityRenderer(MassRelics.REFLECTION.get(), ReflectionRenderer::new);
+        });
+        bus.addListener((RegisterClientPayloadHandlersEvent e) -> e.register(Packets.OpenMirror.TYPE, (p, ctx) -> {
+            var gui = Minecraft.getInstance().gui;
+            if (gui.screen() instanceof MirrorScreen open) open.refresh(p.builds());
+            else gui.setScreen(new MirrorScreen(p.builds()));
+        }));
+        bus.addListener((RegisterGuiLayersEvent e) -> e.registerAbove(VanillaGuiLayers.HOTBAR, MassRelics.id("work"), WorkHud::draw));
         if (Boolean.getBoolean("massrelics.selfcheck")) SelfCheckHook.start();
     }
 

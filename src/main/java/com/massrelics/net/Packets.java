@@ -2,6 +2,7 @@ package com.massrelics.net;
 
 import com.massrelics.MassRelics;
 import com.massrelics.hector.Hector;
+import com.massrelics.mirror.EarthMirror;
 import com.massrelics.tongue.RumorBook;
 import com.massrelics.tongue.RumorShop;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -49,6 +50,24 @@ public final class Packets {
         @Override public Type<BuyMap> type() { return TYPE; }
     }
 
+    /** To the player: open (or refresh) the Earth Mirror's menu, with the builds it remembers. */
+    public record OpenMirror(List<String> builds) implements CustomPacketPayload {
+        public static final Type<OpenMirror> TYPE = new Type<>(MassRelics.id("open_mirror"));
+        static final StreamCodec<RegistryFriendlyByteBuf, OpenMirror> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8.<RegistryFriendlyByteBuf>cast().apply(ByteBufCodecs.list()), OpenMirror::builds, OpenMirror::new);
+        @Override public Type<OpenMirror> type() { return TYPE; }
+    }
+
+    /** To the server: something was chosen in the Earth Mirror's menu. */
+    public record MirrorAction(int what, int arg, String item) implements CustomPacketPayload {
+        public static final Type<MirrorAction> TYPE = new Type<>(MassRelics.id("mirror_action"));
+        static final StreamCodec<RegistryFriendlyByteBuf, MirrorAction> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, MirrorAction::what, ByteBufCodecs.VAR_INT, MirrorAction::arg, ByteBufCodecs.STRING_UTF8, MirrorAction::item, MirrorAction::new);
+        @Override public Type<MirrorAction> type() { return TYPE; }
+    }
+
+    public static void openMirror(ServerPlayer player, List<String> builds) { PacketDistributor.sendToPlayer(player, new OpenMirror(builds)); }
+
     public static void register(RegisterPayloadHandlersEvent e) {
         e.registrar("1")
                 .playToClient(OpenCatalog.TYPE, OpenCatalog.CODEC) // handled in client/ClientSetup
@@ -58,6 +77,10 @@ public final class Packets {
                 .playToClient(OpenRumors.TYPE, OpenRumors.CODEC)
                 .playToServer(BuyMap.TYPE, BuyMap.CODEC, (p, ctx) -> {
                     if (ctx.player() instanceof ServerPlayer sp) RumorShop.buy(sp, p.villager(), p.offer());
+                })
+                .playToClient(OpenMirror.TYPE, OpenMirror.CODEC)
+                .playToServer(MirrorAction.TYPE, MirrorAction.CODEC, (p, ctx) -> {
+                    if (ctx.player() instanceof ServerPlayer sp) EarthMirror.action(sp, p.what(), p.arg(), p.item());
                 });
     }
 

@@ -9,6 +9,13 @@ import com.massrelics.glutton.OreStatue;
 import com.massrelics.glutton.StoneGluttonItem;
 import com.massrelics.hector.Hector;
 import com.massrelics.hector.NightVisits;
+import com.massrelics.mirror.Blueprint;
+import com.massrelics.mirror.EarthMirror;
+import com.massrelics.mirror.EarthMirrorItem;
+import com.massrelics.mirror.Job;
+import com.massrelics.mirror.MirrorFrame;
+import com.massrelics.mirror.MirrorState;
+import com.massrelics.mirror.Reflection;
 import com.massrelics.net.Packets;
 import com.massrelics.relic.RelicItem;
 import com.massrelics.relic.RelicCopies;
@@ -140,6 +147,19 @@ public class MassRelics {
     public static final Supplier<AttachmentType<Integer>> WINGS = ATTACHMENTS.register("wings", () -> AttachmentType.builder(() -> 0).sync(ByteBufCodecs.VAR_INT).build());
     public static final DeferredItem<DragonPepperItem> DRAGON_PEPPER = ITEMS.registerItem("dragon_pepper", DragonPepperItem::new);
 
+    /** The Earth Mirror: how it's set, what the reflection is doing, the builds it remembers, and what you see of it. */
+    public static final Supplier<AttachmentType<MirrorState>> MIRROR = ATTACHMENTS.register("mirror", () -> AttachmentType.builder(() -> MirrorState.NEW).serialize(MirrorState.CODEC).copyOnDeath()
+            .sync((holder, to) -> holder == to, ByteBufCodecs.fromCodecWithRegistries(MirrorState.CODEC.codec())).build());
+    public static final Supplier<AttachmentType<Job>> JOB = ATTACHMENTS.register("mirror_job", () -> AttachmentType.builder(() -> Job.NO_JOB).serialize(Job.CODEC).copyOnDeath()
+            .sync((holder, to) -> holder == to, ByteBufCodecs.fromCodecWithRegistries(Job.CODEC.codec())).build());
+    public static final Supplier<AttachmentType<List<Blueprint>>> BLUEPRINTS = ATTACHMENTS.register("blueprints", () -> AttachmentType.<List<Blueprint>>builder(() -> List.of())
+            .serialize(Blueprint.CODEC.listOf().fieldOf("builds")).copyOnDeath().build());
+    public static final DeferredHolder<EntityType<?>, EntityType<MirrorFrame>> MIRROR_FRAME = ENTITIES.registerEntityType("mirror_frame", MirrorFrame::new, MobCategory.MISC,
+            b -> b.sized(0.1f, 0.1f).fireImmune().noSave().noLootTable().clientTrackingRange(10).updateInterval(2));
+    public static final DeferredHolder<EntityType<?>, EntityType<Reflection>> REFLECTION = ENTITIES.registerEntityType("reflection", Reflection::new, MobCategory.MISC,
+            b -> b.sized(0.6f, 1.8f).eyeHeight(1.62f).fireImmune().noSave().noLootTable().clientTrackingRange(8).updateInterval(1));
+    public static final DeferredItem<EarthMirrorItem> EARTH_MIRROR = ITEMS.registerItem("earth_mirror", EarthMirrorItem::new);
+
     static final Supplier<CreativeModeTab> TAB = TABS.register("relics", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.massrelics"))
             .icon(() -> LOOSE_TONGUE.get().getDefaultInstance())
@@ -171,6 +191,11 @@ public class MassRelics {
         NeoForge.EVENT_BUS.addListener(Sneeze::tick);
         NeoForge.EVENT_BUS.addListener(Sneeze::damage);
         NeoForge.EVENT_BUS.addListener(Sneeze::fall);
+        bus.addListener((EntityAttributeCreationEvent e) -> e.put(REFLECTION.get(), Mob.createMobAttributes().build()));
+        NeoForge.EVENT_BUS.addListener(EarthMirror::tick);
+        NeoForge.EVENT_BUS.addListener(EarthMirror::placed);
+        NeoForge.EVENT_BUS.addListener(EarthMirror::broken);
+        NeoForge.EVENT_BUS.addListener(EarthMirror::spawns);
         NeoForge.EVENT_BUS.addListener(MassRelics::commands);
     }
 

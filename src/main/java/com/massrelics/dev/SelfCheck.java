@@ -9,6 +9,10 @@ import com.massrelics.glutton.Ore;
 import com.massrelics.glutton.OreStatue;
 import com.massrelics.glutton.StoneGluttonItem;
 import com.massrelics.hector.Hector;
+import com.massrelics.mirror.EarthMirror;
+import com.massrelics.mirror.EarthMirrorItem;
+import com.massrelics.mirror.Job;
+import com.massrelics.mirror.Reflection;
 import com.massrelics.relic.RelicData;
 import com.massrelics.relic.RelicItem;
 import com.massrelics.relic.Relics;
@@ -743,6 +747,197 @@ public final class SelfCheck {
         once("done", (s, p) -> { p.getInventory().setItem(p.getInventory().getSelectedSlot(), ItemStack.EMPTY); return true; });
     }
 
+    // ---------- the Earth Mirror ----------
+    private static BlockPos base; // the lowest corner of the chunk, one above the floor
+    private static void reflect(ServerPlayer p, int evolution) {
+        ItemStack relic = EarthMirrorItem.find(p);
+        if (relic.isEmpty()) p.getInventory().setItem(7, relic = new ItemStack(MassRelics.EARTH_MIRROR.get()));
+        EarthMirrorItem.find(p).set(MassRelics.RELIC_DATA.get(), new RelicData(evolution, 1, 0));
+    }
+    private static void place(ServerPlayer p, ItemStack stack, int x, int y, int z) {
+        p.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        BlockPos on = base.offset(x, y - 1, z);
+        p.gameMode.useItemOn(p, p.level(), stack, InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(on).add(0, 0.5, 0), Direction.UP, on, false));
+    }
+    private static net.minecraft.world.level.block.state.BlockState block(ServerPlayer p, int x, int y, int z) { return p.level().getBlockState(base.offset(x, y, z)); }
+    private static int have(ServerPlayer p, net.minecraft.world.item.Item i) {
+        int n = 0;
+        for (int k = 0; k < p.getInventory().getContainerSize(); k++) if (p.getInventory().getItem(k).is(i)) n += p.getInventory().getItem(k).getCount();
+        return n;
+    }
+
+    private static void mirror() {
+        once("garden", (s, p) -> {
+            cmd(s, "gamemode survival @a");
+            cmd(s, "effect clear @a");
+            cmd(s, "time set 6000");
+            if (ONLY_NEW) p.getInventory().setItem(8, p.getMainHandItem().copy());
+            for (int i = 0; i < 8; i++) p.getInventory().setItem(i, ItemStack.EMPTY);
+            base = new BlockPos((stage.getX() - 60 >> 4) * 16, 221, (stage.getZ() >> 4) * 16);
+            go(p, p.level(), base.getX() + 8, 230, base.getZ() + 8, 180, 0);
+            for (BlockPos b : BlockPos.betweenClosed(base.offset(-20, -2, -20), base.offset(35, -1, 35))) p.level().setBlock(b, (b.getY() == 220 ? Blocks.GRASS_BLOCK : Blocks.DIRT).defaultBlockState(), 2);
+            go(p, p.level(), base.getX() + 8, 221, base.getZ() + 14.5, 180, 22);
+            p.setHealth(20);
+            reflect(p, 0);
+            p.setItemInHand(InteractionHand.MAIN_HAND, EarthMirrorItem.find(p).copy());
+            p.getInventory().setItem(7, ItemStack.EMPTY);
+            p.getMainHandItem().getItem().use(p.level(), p, InteractionHand.MAIN_HAND);
+            return true;
+        });
+        shot("mirror_hand");
+        once("place", (s, p) -> {
+            check("mirror: on, left to right", p.getData(MassRelics.MIRROR).on() && p.getData(MassRelics.MIRROR).mode() == 0);
+            p.getInventory().setItem(7, p.getMainHandItem().copy());
+            place(p, new ItemStack(Items.OAK_STAIRS, 3), 2, 0, 8);
+            return true;
+        });
+        pause(5);
+        once("stairs", (s, p) -> {
+            var a = block(p, 2, 0, 8);
+            check("mirror: stairs on both sides, two used (" + have(p, Items.OAK_STAIRS) + ")", a.is(Blocks.OAK_STAIRS) && block(p, 13, 0, 8) == a.mirror(net.minecraft.world.level.block.Mirror.FRONT_BACK) && have(p, Items.OAK_STAIRS) == 1);
+            place(p, p.getMainHandItem(), 3, 0, 8);
+            return true;
+        });
+        pause(5);
+        once("last one", (s, p) -> {
+            check("mirror: with one left only yours is placed", block(p, 3, 0, 8).is(Blocks.OAK_STAIRS) && block(p, 12, 0, 8).isAir() && have(p, Items.OAK_STAIRS) == 0);
+            place(p, new ItemStack(Items.OAK_DOOR, 2), 5, 0, 6);
+            return true;
+        });
+        pause(5);
+        once("door", (s, p) -> {
+            check("mirror: a whole door", block(p, 10, 0, 6).is(Blocks.OAK_DOOR) && block(p, 10, 1, 6).is(Blocks.OAK_DOOR) && have(p, Items.OAK_DOOR) == 0
+                    && block(p, 10, 0, 6).getValue(net.minecraft.world.level.block.DoorBlock.HINGE) != block(p, 5, 0, 6).getValue(net.minecraft.world.level.block.DoorBlock.HINGE));
+            ItemStack full = new ItemStack(Items.SHULKER_BOX);
+            full.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND_BLOCK, 64))));
+            p.getInventory().setItem(3, full.copy());
+            place(p, full, 6, 0, 3);
+            return true;
+        });
+        pause(5);
+        once("no duping", (s, p) -> {
+            check("mirror: a full shulker box is never copied or used up", block(p, 6, 0, 3).is(Blocks.SHULKER_BOX) && block(p, 9, 0, 3).isAir() && have(p, Items.SHULKER_BOX) == 1);
+            p.getInventory().setItem(3, ItemStack.EMPTY);
+            p.level().removeBlock(base.offset(6, 0, 3), false);
+            reflect(p, 1);
+            EarthMirror.action(p, EarthMirror.MODE, 2, "");
+            check("mirror: four corners is still locked", p.getData(MassRelics.MIRROR).mode() == 0);
+            reflect(p, 3);
+            EarthMirror.action(p, EarthMirror.MODE, 2, "");
+            place(p, new ItemStack(Items.STONE_BRICKS, 40), 4, 0, 5);
+            return true;
+        });
+        pause(5);
+        for (int i = 1; i < 4; i++) {
+            int y = i;
+            once("tower", (s, p) -> { place(p, p.getMainHandItem(), 4, y, 5); return true; });
+            pause(3);
+        }
+        steps.add(new Step("aim", 2, 0, null, () -> {}));
+        once("corners", (s, p) -> {
+            boolean all = true;
+            for (int y = 0; y < 4; y++) all &= block(p, 4, y, 5).is(Blocks.STONE_BRICKS) && block(p, 11, y, 5).is(Blocks.STONE_BRICKS) && block(p, 4, y, 10).is(Blocks.STONE_BRICKS) && block(p, 11, y, 10).is(Blocks.STONE_BRICKS);
+            check("mirror: four towers at once, 16 used (" + have(p, Items.STONE_BRICKS) + ")", all && have(p, Items.STONE_BRICKS) == 24);
+            go(p, p.level(), base.getX() + 8, 221, base.getZ() + 14.5, 160, 30);
+            return true;
+        });
+        shot("mirror_corners");
+        once("break", (s, p) -> {
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+            p.gameMode.destroyBlock(base.offset(4, 3, 5));
+            return true;
+        });
+        pause(10);
+        once("break", (s, p) -> {
+            int n = p.level().getEntitiesOfClass(ItemEntity.class, new AABB(base.offset(4, 2, 5)).inflate(4), x -> x.getItem().is(Items.STONE_BRICKS)).stream().mapToInt(x -> x.getItem().getCount()).sum();
+            check("mirror: breaking one breaks all four and gives four (" + n + ")", block(p, 11, 3, 5).isAir() && block(p, 4, 3, 10).isAir() && block(p, 11, 3, 10).isAir() && n + have(p, Items.STONE_BRICKS) >= 28 - (have(p, Items.STONE_BRICKS) == 0 ? 24 : 0));
+            clean(p);
+            // the reflection
+            reflect(p, 4);
+            p.getInventory().setItem(0, new ItemStack(Items.STONE_BRICKS, 40));
+            EarthMirror.toggle(p, 4);
+            p.setData(MassRelics.MIRROR, p.getData(MassRelics.MIRROR).area(java.util.Optional.of(base.offset(6, 0, 1)), java.util.Optional.of(base.offset(9, 2, 3))));
+            EarthMirror.action(p, EarthMirror.WORK, Job.FILL, "minecraft:stone_bricks");
+            go(p, p.level(), base.getX() + 8, 221, base.getZ() + 7.5, 180, 12);
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STONE_BRICKS, 40));
+            return true;
+        });
+        pause(120);
+        shot("mirror_reflection");
+        until("mirror: the reflection fills 4 x 3 x 3 with 36 blocks", 25, (s, p) -> {
+            for (BlockPos b : BlockPos.betweenClosed(base.offset(6, 0, 1), base.offset(9, 2, 3))) if (!p.level().getBlockState(b).is(Blocks.STONE_BRICKS)) return false;
+            return have(p, Items.STONE_BRICKS) == 4;
+        });
+        until("mirror: and goes home", 5, (s, p) -> !p.getData(MassRelics.JOB).active() && p.level().getEntitiesOfClass(Reflection.class, new AABB(base).inflate(40)).isEmpty());
+        once("remember", (s, p) -> {
+            // evolution 8: a chest, memory and three of them
+            reflect(p, 8);
+            p.level().setBlock(base.offset(7, 3, 2), Blocks.TORCH.defaultBlockState(), 3);
+            p.level().setBlock(base.offset(8, 3, 2), Blocks.OAK_STAIRS.defaultBlockState(), 3);
+            EarthMirror.action(p, EarthMirror.NO_AREA, 0, "");
+            p.setData(MassRelics.MIRROR, p.getData(MassRelics.MIRROR).area(java.util.Optional.of(base.offset(6, 0, 1)), java.util.Optional.of(base.offset(9, 3, 3))));
+            EarthMirror.action(p, EarthMirror.SAVE, 0, "");
+            check("mirror: remembers 38 blocks", p.getData(MassRelics.BLUEPRINTS).size() == 1 && p.getData(MassRelics.BLUEPRINTS).getFirst().blocks().size() == 38);
+            return true;
+        });
+        shot("mirror_menu");
+        steps.add(new Step("close", 5, 0, null, () -> Minecraft.getInstance().gui.setScreen(null)));
+        once("build", (s, p) -> {
+            p.level().setBlock(base.offset(3, 0, 2), Blocks.CHEST.defaultBlockState(), 3);
+            var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) p.level().getBlockEntity(base.offset(3, 0, 2));
+            chest.setItem(0, new ItemStack(Items.STONE_BRICKS, 40));
+            chest.setItem(1, new ItemStack(Items.TORCH, 1));
+            p.getInventory().setItem(1, new ItemStack(Items.OAK_STAIRS, 1));
+            EarthMirror.action(p, EarthMirror.BUILD, 0, "");
+            check("mirror: asks where to build", p.getData(MassRelics.MIRROR).picking() == 3);
+            // on the grass two chunks' width to the west, turned a quarter
+            p.setItemInHand(InteractionHand.MAIN_HAND, EarthMirrorItem.find(p).copy());
+            p.getInventory().setItem(7, ItemStack.EMPTY);
+            go(p, p.level(), base.getX() + 1.5, 221, base.getZ() + 3.5, 90, 20);
+            return true;
+        });
+        shot("mirror_spot");
+        once("build", (s, p) -> { p.getMainHandItem().getItem().use(p.level(), p, InteractionHand.MAIN_HAND); check("mirror: building", p.getData(MassRelics.JOB).type() == Job.BUILD); return true; });
+        pause(30);
+        shot("mirror_three");
+        until("mirror: built again, from the chest and the inventory", 25, (s, p) -> !p.getData(MassRelics.JOB).active());
+        once("built", (s, p) -> {
+            int bricks = 0, torches = 0, stairs = 0;
+            for (BlockPos b : BlockPos.betweenClosed(base.offset(-14, 0, -6), base.offset(1, 5, 12))) {
+                var x = p.level().getBlockState(b);
+                if (x.is(Blocks.STONE_BRICKS)) bricks++;
+                if (x.is(Blocks.TORCH)) torches++;
+                if (x.is(Blocks.OAK_STAIRS)) stairs++;
+            }
+            var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) p.level().getBlockEntity(base.offset(3, 0, 2));
+            int left = chest.getItem(0).getCount() + have(p, Items.STONE_BRICKS);
+            check("mirror: the copy is complete and paid for (" + bricks + ", " + torches + ", " + stairs + ", bricks left " + left + ")", bricks == 36 && torches == 1 && stairs == 1 && have(p, Items.OAK_STAIRS) == 0 && chest.getItem(1).isEmpty());
+            // clear it again: everything comes back
+            p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            reflect(p, 8);
+            for (int i = 0; i < 7; i++) p.getInventory().setItem(i, ItemStack.EMPTY);
+            p.setData(MassRelics.MIRROR, p.getData(MassRelics.MIRROR).area(java.util.Optional.of(base.offset(6, 0, 1)), java.util.Optional.of(base.offset(9, 3, 3))));
+            EarthMirror.action(p, EarthMirror.WORK, Job.CLEAR, "");
+            return true;
+        });
+        until("mirror: cleared", 20, (s, p) -> !p.getData(MassRelics.JOB).active());
+        once("cleared", (s, p) -> {
+            check("mirror: what it digs up goes to your inventory (" + have(p, Items.STONE_BRICKS) + ")", have(p, Items.STONE_BRICKS) == 36 && block(p, 7, 1, 2).isAir());
+            // flatten: a bump and a hole
+            for (BlockPos b : BlockPos.betweenClosed(base.offset(6, 0, 1), base.offset(7, 1, 2))) p.level().setBlock(b, Blocks.DIRT.defaultBlockState(), 3);
+            for (BlockPos b : BlockPos.betweenClosed(base.offset(8, -1, 3), base.offset(9, -1, 4))) p.level().setBlock(b, Blocks.AIR.defaultBlockState(), 3);
+            p.setData(MassRelics.MIRROR, p.getData(MassRelics.MIRROR).area(java.util.Optional.of(base.offset(6, -1, 1)), java.util.Optional.of(base.offset(9, -1, 4))));
+            EarthMirror.action(p, EarthMirror.WORK, Job.FLATTEN, "");
+            return true;
+        });
+        until("mirror: flattened", 20, (s, p) -> !p.getData(MassRelics.JOB).active());
+        once("flat", (s, p) -> {
+            check("mirror: the bump is gone and the hole is filled (dirt left " + have(p, Items.DIRT) + ")", block(p, 6, 0, 1).isAir() && block(p, 7, 1, 2).isAir() && block(p, 8, -1, 3).is(Blocks.DIRT) && have(p, Items.DIRT) == 4);
+            for (int i = 0; i < 8; i++) p.getInventory().setItem(i, ItemStack.EMPTY);
+            return true;
+        });
+    }
+
     // ---------- the script ----------
     private static void script() {
         once("day", (s, p) -> {
@@ -912,12 +1107,14 @@ public final class SelfCheck {
             trip(Kind.DARK);
             glutton();
             theater();
+            pepper();
         }
-        pepper();
+        mirror();
         once("die", (s, p) -> {
             cmd(s, "clear @a massrelics:stone_glutton");
             cmd(s, "clear @a massrelics:great_distraction");
             cmd(s, "clear @a massrelics:dragon_pepper");
+            cmd(s, "clear @a massrelics:earth_mirror");
             evolve(p, 3);
             cmd(s, "gamemode survival @a");
             cmd(s, "kill @a");

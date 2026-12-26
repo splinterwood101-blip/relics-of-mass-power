@@ -211,3 +211,31 @@ def pepper():
     json.dump({'model': {'type': 'minecraft:select', 'property': 'minecraft:display_context', 'cases': [{'when': ['gui', 'ground', 'fixed', 'on_shelf'], 'model': still}],
                          'fallback': {'type': 'minecraft:special', 'base': 'massrelics:item/dragon_pepper', 'model': {'type': 'massrelics:dragon_pepper'}}}}, open(f'{R}/items/dragon_pepper.json', 'w'), indent=1)
 pepper()
+
+# ---------- the Earth Mirror: the ripples in its glass move ----------
+def mirror(frames=18):
+    import io
+    from PIL import Image
+    m = json.load(open('blockbench/earth_mirror.bbmodel'))
+    R = 'src/main/resources/assets/massrelics'
+    # built at half size, because an item model can't be this tall; the poses are twice as big to make up for it
+    at = lambda p: [p[0] / 2 + 8, p[1] / 2 + 8, p[2] / 2 + 8]
+    els = [{'from': at(e['from']), 'to': at(e['to']), 'faces': {k: {'uv': [v / 4 for v in d['uv']], 'texture': '#0'} for k, d in e['faces'].items()}} for e in m['elements']]
+    double = lambda d: {**d, 'scale': [min(4, 2 * v) for v in d.get('scale', [1, 1, 1])]}
+    display = {**{k: double(d) for k, d in m['display'].items()}, 'gui': {'rotation': [0, 180, 0], 'translation': [0, -7.6, 0], 'scale': [0.92, 0.92, 0.92]},
+               'ground': {'translation': [0, -1, 0], 'scale': [0.6, 0.6, 0.6]}, 'fixed': {'translation': [0, -7.6, 0], 'scale': [0.92, 0.92, 0.92]}}
+    json.dump({'textures': {'0': 'massrelics:item/earth_mirror', 'particle': 'massrelics:item/earth_mirror'}, 'gui_light': 'front', 'display': display, 'elements': els}, open(f'{R}/models/item/earth_mirror.json', 'w'), indent=1)
+    json.dump({'model': {'type': 'minecraft:model', 'model': 'massrelics:item/earth_mirror'}}, open(f'{R}/items/earth_mirror.json', 'w'), indent=1)
+    t = Image.open(io.BytesIO(base64.b64decode(m['textures'][0]['source'].split(',')[1]))).convert('RGBA')
+    x0, y0, x1, y1 = m['elements'][0]['faces']['north']['uv']
+    glass, h = t.crop((x0, y0, x1, y1)), y1 - y0
+    out = Image.new('RGBA', (t.width, t.height * frames))
+    for n in range(frames):
+        f, s = t.copy(), n * h // frames
+        f.paste(glass.crop((0, h - s, glass.width, h)), (x0, y0))
+        f.paste(glass.crop((0, 0, glass.width, h - s)), (x0, y0 + s))
+        out.paste(f, (0, n * t.height))
+    out.save(f'{R}/textures/item/earth_mirror.png')
+    json.dump({'animation': {'frametime': 4}}, open(f'{R}/textures/item/earth_mirror.png.mcmeta', 'w'))
+    Image.new('RGBA', (8, 8), (255, 255, 255, 255)).save(f'{R}/textures/entity/glow.png')
+mirror()
