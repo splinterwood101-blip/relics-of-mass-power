@@ -772,7 +772,10 @@ public final class SelfCheck {
             cmd(s, "effect clear @a");
             cmd(s, "time set 6000");
             if (ONLY_NEW) p.getInventory().setItem(8, p.getMainHandItem().copy());
-            for (int i = 0; i < 8; i++) p.getInventory().setItem(i, ItemStack.EMPTY);
+            for (int i = 0; i < 8; i++) {
+                if (p.getInventory().getItem(i).getItem() instanceof LooseTongueItem) p.getInventory().setItem(20, p.getInventory().getItem(i).copy()); // still needed later
+                p.getInventory().setItem(i, ItemStack.EMPTY);
+            }
             base = new BlockPos((stage.getX() - 60 >> 4) * 16, 221, (stage.getZ() >> 4) * 16);
             go(p, p.level(), base.getX() + 8, 230, base.getZ() + 8, 180, 0);
             for (BlockPos b : BlockPos.betweenClosed(base.offset(-20, -2, -20), base.offset(35, -1, 35))) p.level().setBlock(b, (b.getY() == 220 ? Blocks.GRASS_BLOCK : Blocks.DIRT).defaultBlockState(), 2);
@@ -858,7 +861,7 @@ public final class SelfCheck {
             EarthMirror.toggle(p, 4);
             p.setData(MassRelics.MIRROR, p.getData(MassRelics.MIRROR).area(java.util.Optional.of(base.offset(6, 0, 1)), java.util.Optional.of(base.offset(9, 2, 3))));
             EarthMirror.action(p, EarthMirror.WORK, Job.FILL, "minecraft:stone_bricks");
-            go(p, p.level(), base.getX() + 9.5, 221, base.getZ() + 8.5, 165, 2);
+            go(p, p.level(), base.getX() + 3.5, 221, base.getZ() - 3.5, -42, 0);
             p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STONE_BRICKS, 40));
             return true;
         });
